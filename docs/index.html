@@ -60,37 +60,37 @@
               <div class="weather-mood-banner" id="weatherMoodBanner">📍 Nhơn Trạch, Đồng Nai — ☀️ Trời nắng đẹp!</div>
 
               <div class="stats-strip">
-                <div class="stat-chip"><span>THẮNG</span><strong id="statWins">0</strong></div>
-                <div class="stat-chip chip-fire"><span>THẮNG CỰC KHÓ</span><strong id="statImpossible">0</strong></div>
-                <div class="stat-chip chip-puz"><span>THẾ CỜ</span><strong id="statPuzzles">0/15</strong></div>
+                <div class="stat-chip"><span data-i18n="statWinsLbl">THẮNG</span><strong id="statWins">0</strong></div>
+                <div class="stat-chip chip-fire"><span data-i18n="statImpLbl">THẮNG CỰC KHÓ</span><strong id="statImpossible">0</strong></div>
+                <div class="stat-chip chip-puz"><span data-i18n="statPuzLbl">THẾ CỜ</span><strong id="statPuzzles">0/15</strong></div>
               </div>
 
-              <button class="btn-primary-glow btn-fire-cta" id="btnMenuPlayAi" data-nav="aisetup">🔥 ĐẤU VỚI AI (CỰC KHÓ)</button>
-              <button class="btn-online-cta" id="btnMenuOnline" data-nav="online">🌐 ĐẤU ONLINE 2 NGƯỜI</button>
+              <button class="btn-primary-glow btn-fire-cta" id="btnMenuPlayAi" data-nav="aisetup" data-i18n="btnPlayAi">🔥 ĐẤU VỚI AI (4 CẤP ĐỘ)</button>
+              <button class="btn-online-cta" id="btnMenuOnline" data-nav="online" data-i18n="btnPlayOnline">🌐 ĐẤU ONLINE TOÀN CẦU</button>
 
               <div class="menu-grid">
                 <button class="glass-card-btn" id="btnMenuLocal">
                   <span class="card-ico">👥</span>
-                  <span id="lblMenuLocal">2 Người Chung Máy</span>
-                  <small>Pass &amp; Play</small>
+                  <span id="lblMenuLocal" data-i18n="btnPlayLocal">2 Người Chung Máy</span>
+                  <small data-i18n="subLocal">Chơi chung 1 máy</small>
                 </button>
                 <button class="glass-card-btn" data-nav="puzzles">
                   <span class="card-ico">🧩</span>
-                  <span id="lblMenuPuzzles">Thế Cờ Tàn Cuộc</span>
-                  <small id="lblMenuPuzCount">15 ván giải đố</small>
+                  <span id="lblMenuPuzzles" data-i18n="btnPuzzles">Thế Cờ Tàn Cuộc</span>
+                  <small id="lblMenuPuzCount" data-i18n="subPuzzles">15 ván giải đố</small>
                 </button>
                 <button class="glass-card-btn" data-nav="leaderboard">
                   <span class="card-ico">🌍</span>
-                  <span id="lblMenuLb">Xếp Hạng Toàn Cầu</span>
-                  <small>Quốc gia &amp; Elo</small>
+                  <span id="lblMenuLb" data-i18n="btnLeaderboard">Xếp Hạng Toàn Cầu</span>
+                  <small data-i18n="subLeaderboard">Quốc gia &amp; Elo</small>
                 </button>
                 <button class="glass-card-btn" data-nav="themes">
                   <span class="card-ico">🎨</span>
-                  <span id="lblMenuThemes">Bàn Cờ</span>
+                  <span id="lblMenuThemes" data-i18n="btnThemes">Bàn Cờ</span>
                   <small id="lblActiveThemeShort">Giấy Ô Ly</small>
                 </button>
               </div>
-              <button class="btn-settings-strip" data-nav="settings" id="btnMenuSettings">⚙️ Cài Đặt • Luật Chơi • Giọng Nói • Thời Tiết</button>
+              <button class="btn-settings-strip" data-nav="settings" id="btnMenuSettings" data-i18n="btnSettingsStrip">⚙️ Cài Đặt • Luật Chơi • Giọng Nói • Thời Tiết</button>
             </div>
           </section>
 
@@ -98,41 +98,41 @@
           <section id="screen-aisetup" class="screen">
             <header class="sub-header">
               <button class="icon-btn" data-nav="menu">←</button>
-              <h2 id="lblAiSetupTitle">ĐẤU VỚI AI</h2>
+              <h2 id="lblAiSetupTitle" data-i18n="aiSetupTitle">ĐẤU VỚI AI</h2>
               <span class="spacer"></span>
             </header>
             <div class="scroll-list">
               <div class="setup-card">
-                <label class="setup-label">Chọn Cấp Độ AI (4 Mức — Từ Dễ đến Thần Cờ):</label>
+                <label class="setup-label" data-i18n="lblSelectDiff">Chọn Cấp Độ AI (4 Mức — Từ Dễ đến Thần Cờ):</label>
                 <div class="diff-list" id="aiDiffList">
-                  <button class="diff-opt" data-diff="0"><span>🌱 1. Dễ</span><small>Tập Sự</small></button>
-                  <button class="diff-opt" data-diff="1"><span>⭐ 2. Trung Bình</span><small>Tân Thủ</small></button>
-                  <button class="diff-opt" data-diff="2"><span>⚔️ 3. Khó</span><small>Cao Thủ (VCF)</small></button>
-                  <button class="diff-opt diff-impossible active" data-diff="3"><span>🔥 4. CỰC KHÓ</span><small>THẦN CỜ (VCF 12 lớp)</small></button>
+                  <button class="diff-opt" data-diff="0"><span data-i18n="d0Title">🌱 1. Dễ</span><small data-i18n="d0Sub">Tập Sự</small></button>
+                  <button class="diff-opt" data-diff="1"><span data-i18n="d1Title">⭐ 2. Trung Bình</span><small data-i18n="d1Sub">Tân Thủ</small></button>
+                  <button class="diff-opt" data-diff="2"><span data-i18n="d2Title">⚔️ 3. Khó</span><small data-i18n="d2Sub">Cao Thủ (VCF)</small></button>
+                  <button class="diff-opt diff-impossible active" data-diff="3"><span data-i18n="d3Title">🔥 4. CỰC KHÓ</span><small data-i18n="d3Sub">THẦN CỜ (VCF 12 lớp)</small></button>
                 </div>
                 <p class="diff-desc-box" id="aiDiffDesc">AI THẦN CỜ (Web Worker): Sách khai cuộc + VCF sâu 12 nước + Alpha-Beta 6 lớp • TẮT Đi lại • 20s/nước!</p>
               </div>
 
               <div class="setup-card">
-                <label class="setup-label">Kích thước bàn cờ (thoải mái đánh rộng):</label>
+                <label class="setup-label" data-i18n="lblBoardSize">Kích thước bàn cờ (tự mở rộng tới 40×40):</label>
                 <div class="pill-triple" id="sizePair">
-                  <button class="seg-pill" data-size="20">20×20</button>
-                  <button class="seg-pill active" data-size="24">24×24 (Chuẩn rộng)</button>
-                  <button class="seg-pill" data-size="30">30×30 (Siêu rộng)</button>
+                  <button class="seg-pill" data-size="20" data-i18n="sz20">20×20</button>
+                  <button class="seg-pill active" data-size="24" data-i18n="sz24">24×24 (Chuẩn rộng)</button>
+                  <button class="seg-pill" data-size="30" data-i18n="sz30">30×30 (Siêu rộng)</button>
                 </div>
-                <label class="setup-label" style="margin-top:10px;" id="lblRuleTitle">Luật chơi:</label>
+                <label class="setup-label" style="margin-top:10px;" id="lblRuleTitle" data-i18n="ruleLabel">Luật chơi:</label>
                 <div class="pill-pair" id="rulePair">
-                  <button class="seg-pill active" data-rule="vn">🇻🇳 Chặn 2 đầu (VN)</button>
-                  <button class="seg-pill" data-rule="intl">🌍 Quốc tế (5 quân)</button>
+                  <button class="seg-pill active" data-rule="vn" data-i18n="ruleVN">🇻🇳 Chặn 2 đầu (VN)</button>
+                  <button class="seg-pill" data-rule="intl" data-i18n="ruleIntl">🌍 Quốc tế (5 quân)</button>
                 </div>
-                <label class="setup-label" style="margin-top:10px;" id="lblSideTitle">Bạn cầm quân:</label>
+                <label class="setup-label" style="margin-top:10px;" id="lblSideTitle" data-i18n="sideLabel">Bạn cầm quân:</label>
                 <div class="pill-pair" id="sidePair">
-                  <button class="seg-pill active" data-side="1">❌ Đi trước (X)</button>
-                  <button class="seg-pill" data-side="2">⭕ Đi sau (O)</button>
+                  <button class="seg-pill active" data-side="1" data-i18n="sideX">❌ Đi trước (X)</button>
+                  <button class="seg-pill" data-side="2" data-i18n="sideO">⭕ Đi sau (O)</button>
                 </div>
               </div>
 
-              <button class="btn-primary-glow btn-fire-cta" id="btnStartAiMatch">▶ BẮT ĐẦU TRẬN ĐẤU</button>
+              <button class="btn-primary-glow btn-fire-cta" id="btnStartAiMatch" data-i18n="startAiBtn">▶ BẮT ĐẦU TRẬN ĐẤU</button>
             </div>
           </section>
 
@@ -140,44 +140,44 @@
           <section id="screen-online" class="screen">
             <header class="sub-header">
               <button class="icon-btn" id="btnOnlineBack" data-nav="menu">←</button>
-              <h2 id="lblOnlineTitle">ĐẤU ONLINE TOÀN CẦU</h2>
+              <h2 id="lblOnlineTitle" data-i18n="onlineTitle">ĐẤU ONLINE TOÀN CẦU</h2>
               <span class="spacer"></span>
             </header>
             <div class="scroll-list">
               <div class="setup-card online-card">
-                <div class="online-badge">🌍 Không phân biệt quốc gia • Chỉ cần có mạng là đấu ngay!</div>
-                <p class="small-note" id="lblOnlineSub">Ghép ngẫu nhiên 1 chạm với người chơi khắp thế giới, hoặc tạo phòng mã 4 số cực gọn mời bạn bè!</p>
+                <div class="online-badge" data-i18n="onlineBadge">🌍 Không phân biệt quốc gia • Chỉ cần có mạng là đấu ngay!</div>
+                <p class="small-note" id="lblOnlineSub" data-i18n="onlineSub">Ghép ngẫu nhiên 1 chạm với người chơi khắp thế giới, hoặc tạo phòng mã 4 số cực gọn mời bạn bè!</p>
 
                 <div class="lb-profile-bar" style="padding:0;margin-bottom:10px;">
-                  <input type="text" id="onlineMyName" class="loc-input lb-name-in" maxlength="16" placeholder="Tên của bạn..." />
+                  <input type="text" id="onlineMyName" class="loc-input lb-name-in" maxlength="16" data-i18n-ph="namePlaceholder" placeholder="Tên của bạn..." />
                   <select id="onlineMyCountry" class="lb-country-sel"></select>
                 </div>
 
-                <button class="btn-primary-glow btn-global-match" id="btnGlobalQuickMatch">🌍 GHÉP TRẬN TOÀN CẦU (1 CHẠM)</button>
+                <button class="btn-primary-glow btn-global-match" id="btnGlobalQuickMatch" data-i18n="btnGlobalMatch">🌍 GHÉP TRẬN TOÀN CẦU (1 CHẠM)</button>
                 <div id="globalSearchBox" class="room-wait-box hidden" style="margin-bottom:8px;">
-                  <div class="room-code-label">🌍 ĐANG TÌM ĐỐI THỦ TOÀN CẦU</div>
-                  <p class="small-note" id="globalSearchStatus" style="margin:6px 0 8px;">Đang kết nối sảnh ghép trận...</p>
-                  <button class="btn-danger-ghost" id="btnCancelGlobalMatch">Hủy tìm trận</button>
+                  <div class="room-code-label" data-i18n="globalSearchingLbl">🌍 ĐANG TÌM ĐỐI THỦ TOÀN CẦU</div>
+                  <p class="small-note" id="globalSearchStatus" style="margin:6px 0 8px;">...</p>
+                  <button class="btn-danger-ghost" id="btnCancelGlobalMatch" data-i18n="btnCancelGlobal">Hủy tìm trận</button>
                 </div>
 
-                <button class="btn-online-cta" id="btnCreateOnlineRoom" style="margin-bottom:0;">⚡ Tạo Phòng Riêng (Mã 4 số)</button>
+                <button class="btn-online-cta" id="btnCreateOnlineRoom" style="margin-bottom:0;" data-i18n="btnCreateRoom">⚡ Tạo Phòng Riêng (Mã 4 số)</button>
 
                 <div id="roomWaitingBox" class="room-wait-box hidden">
-                  <div class="room-code-label">MÃ PHÒNG CỦA BẠN (TOÀN CẦU)</div>
+                  <div class="room-code-label" data-i18n="roomCodeLbl">MÃ PHÒNG CỦA BẠN (TOÀN CẦU)</div>
                   <div class="room-code-big" id="roomCodeDisplay">----</div>
-                  <p class="small-note" id="roomWaitStatus">Gửi mã 4 số hoặc link mời cho bạn bè ở bất kỳ nước nào!</p>
+                  <p class="small-note" id="roomWaitStatus" data-i18n="roomWaitHint">Gửi mã 4 số hoặc link mời cho bạn bè ở bất kỳ nước nào!</p>
                   <div class="pill-pair">
-                    <button class="seg-pill active" id="btnCopyRoomCode">📋 Copy Mã</button>
-                    <button class="seg-pill" id="btnCopyInviteLink">🔗 Chia sẻ Link</button>
+                    <button class="seg-pill active" id="btnCopyRoomCode" data-i18n="btnCopyCode">📋 Copy Mã</button>
+                    <button class="seg-pill" id="btnCopyInviteLink" data-i18n="btnShareLink">🔗 Chia sẻ Link</button>
                   </div>
                 </div>
               </div>
 
               <div class="setup-card">
-                <label class="setup-label">Hoặc nhập mã phòng 4 số bạn bè gửi:</label>
+                <label class="setup-label" data-i18n="lblJoinRoom">Hoặc nhập mã phòng 4 số bạn bè gửi:</label>
                 <div class="loc-search-row" style="margin-bottom:0;">
-                  <input type="text" id="joinCodeInput" class="loc-input" maxlength="6" inputmode="numeric" placeholder="Nhập mã 4 số (vd: 4829)..." />
-                  <button class="loc-search-btn" id="btnJoinOnlineRoom">🚀 Vào</button>
+                  <input type="text" id="joinCodeInput" class="loc-input" maxlength="6" inputmode="numeric" data-i18n-ph="roomPlaceholder" placeholder="Nhập mã 4 số (vd: 4829)..." />
+                  <button class="loc-search-btn" id="btnJoinOnlineRoom" data-i18n="btnJoinGo">🚀 Vào</button>
                 </div>
               </div>
             </div>
@@ -241,7 +241,7 @@
           <section id="screen-puzzles" class="screen">
             <header class="sub-header">
               <button class="icon-btn" data-nav="menu">←</button>
-              <h2 id="lblPuzzlesHeader">THẾ CỜ TÀN CUỘC</h2>
+              <h2 id="lblPuzzlesHeader" data-i18n="puzzlesTitle">THẾ CỜ TÀN CUỘC</h2>
               <div class="coin-pill"><span>🪙</span><strong id="puzCoins">120</strong></div>
             </header>
             <div class="scroll-list" id="puzzlesList"></div>
@@ -251,13 +251,13 @@
           <section id="screen-leaderboard" class="screen">
             <header class="sub-header">
               <button class="icon-btn" data-nav="menu">←</button>
-              <h2 id="lblLbHeader">BẢNG XẾP HẠNG TOÀN CẦU</h2>
+              <h2 id="lblLbHeader" data-i18n="lbTitle">BẢNG XẾP HẠNG TOÀN CẦU</h2>
               <span class="spacer"></span>
             </header>
             <div class="lb-profile-bar">
-              <input type="text" id="lbPlayerName" class="loc-input lb-name-in" maxlength="16" placeholder="Tên của bạn..." />
+              <input type="text" id="lbPlayerName" class="loc-input lb-name-in" maxlength="16" data-i18n-ph="namePlaceholder" placeholder="Tên của bạn..." />
               <select id="lbCountrySelect" class="lb-country-sel"></select>
-              <button class="loc-search-btn lb-save-btn" id="btnSaveLbProfile">Lưu</button>
+              <button class="loc-search-btn lb-save-btn" id="btnSaveLbProfile" data-i18n="btnSave">Lưu</button>
             </div>
             <div class="scroll-list" id="leaderboardList"></div>
           </section>
@@ -266,7 +266,7 @@
           <section id="screen-themes" class="screen">
             <header class="sub-header">
               <button class="icon-btn" data-nav="menu">←</button>
-              <h2 id="lblThemesHeader">CHỦ ĐỀ BÀN CỜ</h2>
+              <h2 id="lblThemesHeader" data-i18n="themesTitle">CHỦ ĐỀ BÀN CỜ</h2>
               <div class="coin-pill"><span>🪙</span><strong id="themesCoins">120</strong></div>
             </header>
             <div class="scroll-list" id="themesList"></div>
@@ -276,44 +276,44 @@
           <section id="screen-settings" class="screen">
             <header class="sub-header">
               <button class="icon-btn" data-nav="menu">←</button>
-              <h2 id="lblSettingsHeader">CÀI ĐẶT</h2>
+              <h2 id="lblSettingsHeader" data-i18n="settingsTitle">CÀI ĐẶT</h2>
               <span class="spacer"></span>
             </header>
             <div class="scroll-list">
               <div class="setting-row">
-                <div><strong>🌐 Ngôn ngữ / Language</strong><small>Đổi giao diện + giọng thoại Việt / Anh</small></div>
+                <div><strong data-i18n="setLangTitle">🌐 Ngôn ngữ / Language</strong><small data-i18n="setLangDesc">Đổi toàn bộ giao diện + giọng thoại Việt / Anh</small></div>
                 <div class="lang-pill-row">
                   <button class="lang-pill active" data-lang="vi">🇻🇳 Việt</button>
                   <button class="lang-pill" data-lang="en">🇬🇧 EN</button>
                 </div>
               </div>
               <div class="setting-row">
-                <div><strong>🇻🇳 Luật chặn 2 đầu (Caro VN)</strong><small>Tắt để dùng Luật Quốc tế (5 quân thắng luôn)</small></div>
+                <div><strong data-i18n="setRuleTitle">🇻🇳 Luật chặn 2 đầu (Caro VN)</strong><small data-i18n="setRuleDesc">Tắt để dùng Luật Quốc tế (5 quân thắng luôn)</small></div>
                 <input type="checkbox" id="optBlockTwoEnds" class="toggle-switch" checked />
               </div>
               <div class="setting-row">
-                <div><strong>🎯 Xác nhận trước khi đặt quân</strong><small>Chạm 1 lần xem trước, tránh bấm nhầm</small></div>
+                <div><strong data-i18n="setConfirmTitle">🎯 Xác nhận trước khi đặt quân</strong><small data-i18n="setConfirmDesc">Chạm 1 lần xem trước, tránh bấm nhầm</small></div>
                 <input type="checkbox" id="optConfirmMove" class="toggle-switch" />
               </div>
               <div class="setting-row">
-                <div><strong>🎀 Giọng Nữ / Em Bé Cà Khịa</strong><small>Bình luận + chọc ghẹo vui khi đánh cờ</small></div>
+                <div><strong data-i18n="setVoiceTitle">🎀 Giọng Nữ / Em Bé Cà Khịa</strong><small data-i18n="setVoiceDesc">Bình luận + chọc ghẹo vui khi đánh cờ</small></div>
                 <input type="checkbox" id="optVoiceTaunt" class="toggle-switch" checked />
               </div>
               <div class="setting-row">
-                <div><strong>🔊 Âm thanh quân cờ (SFX)</strong><small>Tiếng đặt quân cạch cạch &amp; pháo bông</small></div>
+                <div><strong data-i18n="setSfxTitle">🔊 Âm thanh quân cờ (SFX)</strong><small data-i18n="setSfxDesc">Tiếng đặt quân cạch cạch &amp; pháo bông</small></div>
                 <input type="checkbox" id="optSfx" class="toggle-switch" checked />
               </div>
               <div class="setting-row">
-                <div><strong>🎵 Nhạc nền Melody</strong><small>Nhạc nền thiền nhẹ nhàng giúp tập trung</small></div>
+                <div><strong data-i18n="setMusicTitle">🎵 Nhạc nền Melody</strong><small data-i18n="setMusicDesc">Nhạc nền thiền nhẹ nhàng giúp tập trung</small></div>
                 <input type="checkbox" id="optMusic" class="toggle-switch" checked />
               </div>
               <div class="setting-row">
-                <div><strong>☀️ Thời tiết thực tế</strong><small>Nắng, mây, mưa, đêm theo khu vực</small></div>
+                <div><strong data-i18n="setWeatherTitle">☀️ Thời tiết thực tế</strong><small data-i18n="setWeatherDesc">Nắng, mây, mưa, đêm theo khu vực</small></div>
                 <input type="checkbox" id="optWeather" class="toggle-switch" checked />
               </div>
-              <button class="btn-secondary" id="btnOpenLocFromSettings">📍 Chọn khu vực thời tiết (Nhơn Trạch...)</button>
-              <button class="btn-secondary btn-rate-settings" id="btnOpenRateFromSettings">⭐ Đánh giá 5 sao &amp; Viết góp ý (+50 🪙)</button>
-              <button class="btn-danger-ghost" id="btnResetCaro">🗑 Đặt lại dữ liệu</button>
+              <button class="btn-secondary" id="btnOpenLocFromSettings" data-i18n="btnPickLocSet">📍 Chọn khu vực thời tiết (Nhơn Trạch...)</button>
+              <button class="btn-secondary btn-rate-settings" id="btnOpenRateFromSettings" data-i18n="btnRateSet">⭐ Đánh giá 5 sao &amp; Viết góp ý (+50 🪙)</button>
+              <button class="btn-danger-ghost" id="btnResetCaro" data-i18n="btnResetData">🗑 Đặt lại dữ liệu</button>
             </div>
           </section>
 
@@ -324,10 +324,10 @@
               <h2 id="resTitle">CHIẾN THẮNG!</h2>
               <p class="modal-sub" id="resSub">+320 Elo • +250 🪙</p>
               <div class="modal-actions">
-                <button class="btn-primary-glow btn-fire-cta" id="btnResRematch">↻ Đấu Lại Ngay</button>
-                <button class="btn-secondary hidden" id="btnResNextPuzzle">▶ Thế Cờ Tiếp Theo</button>
-                <button class="btn-secondary" id="btnResViewBoard">👀 Xem Lại Bàn Cờ</button>
-                <button class="btn-danger-ghost" id="btnResMenu">🏠 Màn Hình Chính</button>
+                <button class="btn-primary-glow btn-fire-cta" id="btnResRematch" data-i18n="btnResRematch">↻ Đấu Lại Ngay</button>
+                <button class="btn-secondary hidden" id="btnResNextPuzzle" data-i18n="btnResNextPuz">▶ Thế Cờ Tiếp Theo</button>
+                <button class="btn-secondary" id="btnResViewBoard" data-i18n="btnResView">👀 Xem Lại Bàn Cờ</button>
+                <button class="btn-danger-ghost" id="btnResMenu" data-i18n="btnResMenu">🏠 Màn Hình Chính</button>
               </div>
             </div>
           </div>
@@ -335,10 +335,10 @@
           <!-- WEATHER LOCATION PICKER MODAL -->
           <div id="locationModal" class="modal-overlay hidden">
             <div class="modal-card loc-modal-card">
-              <h3>📍 Chọn Khu Vực Thời Tiết</h3>
-              <p class="small-note">Chọn nhanh hoặc nhập bất kỳ địa danh nào để đồng bộ thời tiết thực:</p>
+              <h3 data-i18n="locTitle">📍 Chọn Khu Vực Thời Tiết</h3>
+              <p class="small-note" data-i18n="locNote">Chọn nhanh hoặc nhập bất kỳ địa danh nào để đồng bộ thời tiết thực:</p>
               <div class="loc-search-row">
-                <input type="text" id="locSearchInput" class="loc-input" placeholder="Nhơn Trạch, Biên Hòa, Tokyo..." />
+                <input type="text" id="locSearchInput" class="loc-input" data-i18n-ph="locPlaceholder" placeholder="Nhơn Trạch, Biên Hòa, Tokyo..." />
                 <button class="loc-search-btn" id="btnLocSearch">🔍</button>
               </div>
               <div id="locSearchResults" class="loc-results hidden"></div>
@@ -350,7 +350,7 @@
                 <button class="loc-chip" data-lat="21.0285" data-lon="105.8542" data-name="Hà Nội">📍 Hà Nội</button>
                 <button class="loc-chip" data-lat="16.0544" data-lon="108.2022" data-name="Đà Nẵng">📍 Đà Nẵng</button>
               </div>
-              <button class="btn-danger-ghost" id="btnCloseLocModal">Đóng ✕</button>
+              <button class="btn-danger-ghost" id="btnCloseLocModal" data-i18n="btnClose">Đóng ✕</button>
             </div>
           </div>
 
@@ -368,10 +368,10 @@
               </div>
               <div class="rate-mood-text" id="rateMoodText">🤩 Quá đỉnh! — Cảm ơn bạn đã ủng hộ 5 sao!</div>
               <div class="rate-tags" id="rateTagRow">
-                <button class="rate-tag" data-tag="ai_hard">🔥 AI Cực Đã</button>
-                <button class="rate-tag" data-tag="voice_fun">🎀 Giọng Hài</button>
-                <button class="rate-tag" data-tag="ui_nice">✨ Giao Diện Đẹp</button>
-                <button class="rate-tag" data-tag="suggest">💡 Góp Ý Mới</button>
+                <button class="rate-tag" data-tag="ai_hard" data-i18n="rateTag1">🔥 AI Cực Đã</button>
+                <button class="rate-tag" data-tag="voice_fun" data-i18n="rateTag2">🎀 Giọng Hài</button>
+                <button class="rate-tag" data-tag="ui_nice" data-i18n="rateTag3">✨ Giao Diện Đẹp</button>
+                <button class="rate-tag" data-tag="suggest" data-i18n="rateTag4">💡 Góp Ý Mới</button>
               </div>
               <textarea id="rateCommentInput" class="rate-textarea" rows="3" maxlength="300" placeholder="Viết góp ý hoặc ý tưởng tính năng mới tại đây..."></textarea>
               <div class="modal-actions">

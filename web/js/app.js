@@ -779,6 +779,7 @@
   }
 
   function refreshAllUI() {
+    if (window.CaroI18n && window.CaroI18n.applyDOM) window.CaroI18n.applyDOM();
     const d = window.CaroState.data;
     const isEn = window.CaroI18n.getLang() === "en";
     const rank = window.CaroState.getRank(d.elo);
