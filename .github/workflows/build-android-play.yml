@@ -1,0 +1,82 @@
+name: Build Caro Master Android AAB & APK (Google Play)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-app/**'
+      - 'Tools/patch_android_project.py'
+      - '.github/workflows/build-android-play.yml'
+
+jobs:
+  build-android:
+    name: Build Signed Google Play AAB & Test APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor & Generate Android Project
+        working-directory: android-app
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Icons, Portrait Lock, Target SDK 35 & Release Signing
+        working-directory: android-app
+        env:
+          KEYSTORE_P12_B64: ${{ secrets.ANDROID_KEYSTORE_P12_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          echo "$KEYSTORE_P12_B64" | base64 -d > /tmp/upload.p12
+          SRC_ALIAS=$(keytool -list -keystore /tmp/upload.p12 -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" | grep -i "PrivateKeyEntry" | head -n 1 | cut -d',' -f1)
+          keytool -importkeystore \
+            -srckeystore /tmp/upload.p12 -srcstoretype PKCS12 -srcstorepass "$KEYSTORE_PASSWORD" -srcalias "$SRC_ALIAS" \
+            -destkeystore /tmp/upload-keystore.jks -deststoretype PKCS12 -deststorepass "$KEYSTORE_PASSWORD" -destalias caromaster -destkeypass "$KEYSTORE_PASSWORD" \
+            -noprompt
+          rm -f /tmp/upload.p12
+
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r res-icons/mipmap-* android/app/src/main/res/
+          python3 ../Tools/patch_android_project.py
+
+      - name: Build Signed Google Play AAB & Release APK
+        working-directory: android-app/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon
+
+      - name: Verify Signatures & Prepare Release Output
+        working-directory: android-app
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/bundle/release/app-release.aab out/CARO-MASTER-v1.0.0-CHPlay.aab
+          cp android/app/build/outputs/apk/release/app-release.apk out/CARO-MASTER-v1.0.0-AndroidTest.apk
+          jarsigner -verify out/CARO-MASTER-v1.0.0-CHPlay.aab
+          jarsigner -verify out/CARO-MASTER-v1.0.0-AndroidTest.apk
+          ls -lh out/
+          rm -f /tmp/upload-keystore.jks
+
+      - name: Upload Signed AAB & APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CARO-MASTER-Android-v1.0.0
+          path: android-app/out/*
+          retention-days: 90

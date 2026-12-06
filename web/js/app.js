@@ -1,0 +1,1123 @@
+// CARO MASTER — Main Game Orchestrator (AI Cực Khó Web Worker + Online P2P + 15 Puzzles + 4 Board Themes + Voice Taunts)
+(function () {
+  let N = window.CaroState.data.settings.boardSize || 24;
+  const SCREENS = ["menu", "aisetup", "online", "gameplay", "puzzles", "leaderboard", "themes", "settings"];
+
+  let currentScreen = "menu";
+  let mode = "ai"; // "ai" | "local" | "online" | "puzzle"
+  let aiDifficulty = 4; // Default: CỰC KHÓ (Thần Cờ)
+  let humanSide = 1; // 1 = X, 2 = O
+  let blockTwoEnds = true;
+  let board = new Uint8Array(N * N);
+  let moveHistory = [];
+  let currentTurn = 1;
+  let gameOver = false;
+  let winLine = null;
+  let aiThinking = false;
+  let pendingCell = null; // For Confirm-Tap mode
+  let hintCell = null;
+  let zoomMode = 0; // 0 = Full Board Fit, 1 = Comfort Scroll (24px/cell), 2 = Close-up Zoom (32px/cell)
+  let turnTimeLeft = 20.0;
+  let activePuzzle = null;
+  let puzzleMovesUsed = 0;
+
+  // Dedicated Grandmaster AI Web Worker (never blocks 60 FPS UI!)
+  let aiWorker = null;
+  let aiReqId = 0;
+  let pendingAiResolve = null;
+
+  function initWorker() {
+    if (aiWorker) aiWorker.terminate();
+    aiWorker = new Worker("js/aiWorker.js");
+    aiWorker.onmessage = function (e) {
+      const { id, move } = e.data;
+      if (id === aiReqId && pendingAiResolve) {
+        const fn = pendingAiResolve;
+        pendingAiResolve = null;
+        fn(move);
+      }
+    };
+  }
+  initWorker();
+
+  function askAI(boardState, boardN, playerSide, diff, ruleBlock2) {
+    return new Promise((resolve) => {
+      aiReqId++;
+      pendingAiResolve = resolve;
+      aiWorker.postMessage({
+        id: aiReqId,
+        board: Array.from(boardState),
+        boardSize: boardN,
+        aiPlayer: playerSide,
+        difficulty: diff,
+        blockTwoEnds: ruleBlock2
+      });
+    });
+  }
+
+  // Clock & Toast
+  function updateClock() {
+    const el = document.getElementById("sbClock");
+    if (!el) return;
+    const d = new Date();
+    el.textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toastBanner");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+  }
+
+  function navigateTo(scr) {
+    if (!SCREENS.includes(scr)) return;
+    if (currentScreen === "gameplay" && scr !== "gameplay" && mode === "online") {
+      window.CaroOnline.cleanup();
+    }
+    currentScreen = scr;
+    SCREENS.forEach(s => {
+      const el = document.getElementById("screen-" + s);
+      if (el) el.classList.toggle("active", s === scr);
+    });
+    document.getElementById("resultModal").classList.add("hidden");
+    refreshAllUI();
+    if (scr === "gameplay") resizeBoardCanvas();
+  }
+
+  // Board Rendering (4 Distinct HiDPI Themes: Notebook, Classic Wood, Imperial Jade, Cosmic Neon 3D)
+  const canvas = document.getElementById("caroCanvas");
+  const ctx = canvas.getContext("2d");
+  let boardCssSize = 352;
+
+  function resizeBoardCanvas(recenter) {
+    const stage = document.getElementById("boardStage");
+    if (!stage) return;
+    const fitBase = Math.floor(Math.min(stage.clientWidth - 10, stage.clientHeight - 10));
+    let sz;
+    if (zoomMode === 0) {
+      // Full board overview: shows ALL 24x24 / 30x30 squares at once!
+      sz = Math.max(320, fitBase);
+    } else if (zoomMode === 1) {
+      // Comfort thumb-friendly scroll (24px per square, auto-centered!)
+      sz = Math.max(fitBase, N * 24 + 20);
+    } else {
+      // Close-up tactical zoom (32px per square)
+      sz = Math.max(fitBase, N * 32 + 20);
+    }
+    boardCssSize = sz;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.style.width = sz + "px";
+    canvas.style.height = sz + "px";
+    canvas.width = Math.floor(sz * dpr);
+    canvas.height = Math.floor(sz * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Toggle alignment so oversized scrollable canvas never clips top/left!
+    stage.style.alignItems = sz > stage.clientHeight ? "flex-start" : "center";
+    stage.style.justifyContent = sz > stage.clientWidth ? "flex-start" : "center";
+    if (recenter && (sz > stage.clientWidth || sz > stage.clientHeight)) {
+      stage.scrollLeft = Math.max(0, (sz - stage.clientWidth) / 2);
+      stage.scrollTop = Math.max(0, (sz - stage.clientHeight) / 2);
+    }
+    drawBoard();
+  }
+
+  function drawBoard() {
+    const sz = boardCssSize;
+    const theme = window.CaroState.data.settings.activeTheme || "notebook";
+    const pad = 10;
+    const cell = (sz - pad * 2) / N;
+    ctx.clearRect(0, 0, sz, sz);
+
+    // 1. Theme background + grid
+    if (theme === "notebook") {
+      ctx.fillStyle = "#faf8f2";
+      ctx.fillRect(0, 0, sz, sz);
+      // Red school notebook left margin
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pad + cell * 0.45, 0); ctx.lineTo(pad + cell * 0.45, sz); ctx.stroke();
+      ctx.strokeStyle = "rgba(59, 130, 246, 0.34)";
+      ctx.lineWidth = 1;
+    } else if (theme === "wood") {
+      const g = ctx.createLinearGradient(0, 0, sz, sz);
+      g.addColorStop(0, "#f5d07a"); g.addColorStop(0.5, "#dfa84c"); g.addColorStop(1, "#c4842c");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, sz, sz);
+      ctx.strokeStyle = "rgba(88, 45, 12, 0.55)";
+      ctx.lineWidth = 1;
+    } else if (theme === "jade") {
+      const g = ctx.createLinearGradient(0, 0, sz, sz);
+      g.addColorStop(0, "#065f46"); g.addColorStop(1, "#042f2e");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, sz, sz);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.32)";
+      ctx.lineWidth = 1;
+    } else {
+      const g = ctx.createLinearGradient(0, 0, sz, sz);
+      g.addColorStop(0, "#0b1128"); g.addColorStop(1, "#040612");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, sz, sz);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.lineWidth = 1;
+    }
+
+    for (let i = 0; i <= N; i++) {
+      const p = pad + i * cell;
+      ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, pad + cell * N); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(pad + cell * N, p); ctx.stroke();
+    }
+
+    // Center & corner star dots scaled dynamically to board size N
+    const m = (N / 2) | 0;
+    const edge = N >= 24 ? 4 : 3;
+    const stars = [[edge,edge],[N-1-edge,edge],[m,m],[edge,N-1-edge],[N-1-edge,N-1-edge]];
+    ctx.fillStyle = theme === "notebook" ? "rgba(37,99,235,0.4)" : (theme === "wood" ? "rgba(69,26,3,0.65)" : "rgba(250,204,21,0.55)");
+    for (const [sx, sy] of stars) {
+      ctx.beginPath();
+      ctx.arc(pad + (sx + 0.5) * cell, pad + (sy + 0.5) * cell, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hint glow
+    if (hintCell && !gameOver) {
+      const hx = pad + (hintCell.x + 0.5) * cell;
+      const hy = pad + (hintCell.y + 0.5) * cell;
+      ctx.save();
+      ctx.fillStyle = "rgba(16, 185, 129, 0.35)";
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(hx, hy, cell * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Pending preview cell (Confirm-Tap mode)
+    if (pendingCell && !gameOver) {
+      drawPiece(pendingCell.x, pendingCell.y, currentTurn, cell, pad, theme, 0.48, false);
+    }
+
+    // Last move reference
+    const lastMove = moveHistory.length > 0 ? moveHistory[moveHistory.length - 1] : null;
+
+    // Draw all placed stones
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const p = board[y * N + x];
+        if (p) {
+          const isLast = lastMove && lastMove.x === x && lastMove.y === y;
+          drawPiece(x, y, p, cell, pad, theme, 1.0, isLast);
+        }
+      }
+    }
+
+    // Winning 5-in-a-row glowing beam
+    if (winLine && winLine.length >= 5) {
+      const first = winLine[0];
+      const last = winLine[winLine.length - 1];
+      ctx.save();
+      ctx.strokeStyle = "#facc15";
+      ctx.shadowColor = "#f59e0b";
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = Math.max(4, cell * 0.22);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(pad + (first.x + 0.5) * cell, pad + (first.y + 0.5) * cell);
+      ctx.lineTo(pad + (last.x + 0.5) * cell, pad + (last.y + 0.5) * cell);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPiece(x, y, player, cell, pad, theme, alpha, isLast) {
+    const cx = pad + (x + 0.5) * cell;
+    const cy = pad + (y + 0.5) * cell;
+    const r = cell * 0.36;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    if (isLast) {
+      ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
+      ctx.fillRect(pad + x * cell + 1, pad + y * cell + 1, cell - 2, cell - 2);
+    }
+
+    if (theme === "wood" || theme === "jade") {
+      // 3D glossy stone discs with X / O crest inside
+      const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.12, cx, cy, r * 1.15);
+      if (player === 1) {
+        g.addColorStop(0, theme === "jade" ? "#60a5fa" : "#475569");
+        g.addColorStop(1, theme === "jade" ? "#1d4ed8" : "#020617");
+      } else {
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(1, theme === "jade" ? "#fda4af" : "#cbd5e1");
+      }
+      ctx.fillStyle = g;
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      ctx.strokeStyle = player === 1 ? "#38bdf8" : "#e11d48";
+      ctx.lineWidth = Math.max(2, cell * 0.1);
+      ctx.lineCap = "round";
+      if (player === 1) {
+        const d = r * 0.45;
+        ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else {
+      // Crisp Blue Ink X & Red Ink O (Notebook) or Glowing Laser X & O (Neon)
+      ctx.lineCap = "round";
+      ctx.lineWidth = Math.max(2.6, cell * 0.15);
+      if (theme === "neon") {
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = player === 1 ? "#38bdf8" : "#f472b6";
+        ctx.strokeStyle = player === 1 ? "#38bdf8" : "#f472b6";
+      } else {
+        ctx.strokeStyle = player === 1 ? "#1d4ed8" : "#e11d48";
+      }
+      if (player === 1) {
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.85, cy - r * 0.85); ctx.lineTo(cx + r * 0.85, cy + r * 0.85);
+        ctx.moveTo(cx + r * 0.85, cy - r * 0.85); ctx.lineTo(cx - r * 0.85, cy + r * 0.85);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Place Stone + Rule Evaluation + Voice Commentary + AI/Online Turn Flow
+  function commitMove(x, y, fromRemote) {
+    if (gameOver || board[y * N + x] !== 0) return false;
+    const p = currentTurn;
+    board[y * N + x] = p;
+    moveHistory.push({ x, y, player: p });
+    pendingCell = null;
+    hintCell = null;
+    document.getElementById("btnConfirmMove").classList.add("hidden");
+
+    window.CaroAudio.playStonePlace(p === 1);
+    drawBoard();
+
+    if (mode === "online" && !fromRemote) {
+      window.CaroOnline.sendMove(x, y);
+    }
+
+    // Check win
+    const winRes = window.CaroRules.checkWinAt(board, x, y, blockTwoEnds, N);
+    if (winRes) {
+      gameOver = true;
+      winLine = winRes.line;
+      drawBoard();
+      handleMatchEnd(winRes.winner);
+      return true;
+    }
+    if (window.CaroRules.isBoardFull(board, N)) {
+      gameOver = true;
+      handleMatchEnd(0);
+      return true;
+    }
+
+    // Tactical voice commentary!
+    const ev = window.CaroRules.analyzeMoveEvent(board, x, y, p, N);
+    const isAiTurnJustPlayed = (mode === "ai" && p !== humanSide);
+    if (ev === "double_threat" || ev === "four") {
+      window.CaroAudio.playThreatAlert();
+      if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
+      else window.CaroVoice.speak("attack");
+    } else if (ev === "clutch_block" && !isAiTurnJustPlayed) {
+      window.CaroVoice.speak("block");
+    } else if (ev === "open_three" && moveHistory.length > 4) {
+      if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
+      else window.CaroVoice.speak("attack");
+    }
+
+    // Switch turn
+    currentTurn = p === 1 ? 2 : 1;
+    turnTimeLeft = 20.0;
+    updateGameplayHud();
+
+    // Puzzle move limit check
+    if (mode === "puzzle" && activePuzzle && p === 1) {
+      puzzleMovesUsed++;
+      if (puzzleMovesUsed >= activePuzzle.maxMoves) {
+        // Still allow AI 1 reply if puzzle allows >1 moves, else fail immediately on maxMoves reached without winning
+        gameOver = true;
+        window.CaroAudio.playLoseTone();
+        window.CaroVoice.speak("lose");
+        showResultModal("lose", "Chưa đúng nước chiếu bí! Thử lại nhé!", false);
+        return true;
+      }
+    }
+
+    // Trigger AI move if needed
+    if ((mode === "ai" && currentTurn !== humanSide) || (mode === "puzzle" && currentTurn === 2)) {
+      runAiTurn();
+    }
+    return true;
+  }
+
+  async function runAiTurn() {
+    if (gameOver) return;
+    aiThinking = true;
+    updateGameplayHud();
+    const diff = mode === "puzzle" ? 3 : aiDifficulty;
+    const minDelay = mode === "puzzle" ? 240 : 280;
+    const tStart = performance.now();
+    const move = await askAI(board, N, currentTurn, diff, blockTwoEnds);
+    const elapsed = performance.now() - tStart;
+    if (elapsed < minDelay) await new Promise(r => setTimeout(r, minDelay - elapsed));
+    aiThinking = false;
+    if (!gameOver && move && board[move.y * N + move.x] === 0) {
+      commitMove(move.x, move.y, false);
+    }
+  }
+
+  function handleMatchEnd(winner) {
+    const isEn = window.CaroI18n.getLang() === "en";
+    if (mode === "puzzle" && activePuzzle) {
+      if (winner === 1) {
+        const d = window.CaroState.data;
+        const firstTime = !d.solvedPuzzles.includes(activePuzzle.id);
+        if (firstTime) {
+          d.solvedPuzzles.push(activePuzzle.id);
+          d.coins += activePuzzle.reward;
+          window.CaroState.save();
+        }
+        window.CaroFireworks.launch(
+          isEn ? `🧩 PUZZLE #${activePuzzle.id} SOLVED! 🎆` : `🧩 GIẢI ĐỐ #${activePuzzle.id} THÀNH CÔNG! 🎆`,
+          firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? "Masterful tactics!" : "Nước cờ quá đỉnh!"),
+          false
+        );
+        window.CaroVoice.speak("win");
+        showResultModal("win", firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? "Solved cleanly!" : "Chiếu bí xuất sắc!"), true);
+      } else {
+        window.CaroAudio.playLoseTone();
+        window.CaroVoice.speak("lose");
+        showResultModal("lose", isEn ? "Try another tactical fork!" : "Bị phản công rồi, thử nước khác nhé!", false);
+      }
+      refreshAllUI();
+      return;
+    }
+
+    if (mode === "local") {
+      const msg = winner === 0 ? window.CaroI18n.t("drawTitle") : (winner === 1 ? (isEn ? "Player 1 (X) Wins!" : "Người 1 (✕) Chiến Thắng!") : (isEn ? "Player 2 (O) Wins!" : "Người 2 (◯) Chiến Thắng!"));
+      if (winner !== 0) {
+        window.CaroFireworks.launch(`🎆 ${msg} 🎆`, isEn ? "What a match!" : "Trận đấu quá đỉnh!", false);
+        window.CaroVoice.speak("win");
+      }
+      showResultModal(winner === 0 ? "draw" : "win", msg, false);
+      return;
+    }
+
+    const mySide = mode === "online" ? window.CaroOnline.mySide : humanSide;
+    const outcome = winner === 0 ? "draw" : (winner === mySide ? "win" : "lose");
+    const rec = window.CaroState.recordMatchResult(outcome, aiDifficulty, mode === "online");
+    refreshAllUI();
+
+    if (outcome === "win") {
+      window.CaroVoice.speak("win");
+      if (rec.beatWorldRank1) {
+        window.CaroFireworks.launch(
+          isEn ? "👑 #1 GLOBAL CARO GOD! 🎆" : "👑 KỶ LỤC #1 THẾ GIỚI! 🎆",
+          isEn ? "You conquered the entire Global Leaderboard!" : "Anh vừa lên đỉnh #1 bảng xếp hạng toàn cầu!",
+          true
+        );
+      } else if (rec.rankedUp) {
+        const rn = isEn ? rec.newRank.nameEn : rec.newRank.nameVi;
+        window.CaroFireworks.launch(
+          isEn ? `🎆 RANK UP: ${rec.newRank.icon} ${rn}! 🎆` : `🎆 LÊN HẠNG: ${rec.newRank.icon} ${rn}! 🎆`,
+          `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`,
+          true
+        );
+      } else {
+        window.CaroFireworks.launch(
+          isEn ? "🎆 VICTORY! 🎆" : "🎆 CHIẾN THẮNG! 🎆",
+          `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`,
+          aiDifficulty === 4
+        );
+      }
+      showResultModal("win", `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
+    } else if (outcome === "lose") {
+      window.CaroAudio.playLoseTone();
+      window.CaroVoice.speak("lose");
+      showResultModal("lose", `${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
+    } else {
+      showResultModal("draw", `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
+    }
+  }
+
+  function showResultModal(outcome, sub, showNextPuzzle) {
+    const m = document.getElementById("resultModal");
+    document.getElementById("resEmoji").textContent = outcome === "win" ? "🏆" : (outcome === "draw" ? "🤝" : "😜");
+    document.getElementById("resTitle").textContent = outcome === "win" ? window.CaroI18n.t("winTitle") : (outcome === "draw" ? window.CaroI18n.t("drawTitle") : window.CaroI18n.t("loseTitle"));
+    document.getElementById("resSub").textContent = sub;
+    const nxt = document.getElementById("btnResNextPuzzle");
+    nxt.classList.toggle("hidden", !(showNextPuzzle && activePuzzle && activePuzzle.id < window.CaroPuzzles.PUZZLES.length));
+    setTimeout(() => m.classList.remove("hidden"), 550);
+  }
+
+  function startMatch(newMode, opts) {
+    mode = newMode;
+    opts = opts || {};
+    N = (mode === "puzzle") ? 15 : (opts.boardSize || window.CaroState.data.settings.boardSize || 24);
+    board = new Uint8Array(N * N);
+    moveHistory = [];
+    currentTurn = 1;
+    gameOver = false;
+    winLine = null;
+    aiThinking = false;
+    pendingCell = null;
+    hintCell = null;
+    zoomMode = 0; // Start showing the entire spacious 24x24 / 30x30 board clearly; tap 🔍 to zoom in!
+    turnTimeLeft = 20.0;
+    activePuzzle = null;
+    puzzleMovesUsed = 0;
+
+    blockTwoEnds = opts.blockTwoEnds !== undefined ? opts.blockTwoEnds : window.CaroState.data.settings.blockTwoEnds;
+    document.getElementById("puzzleHintBar").classList.add("hidden");
+
+    const prof = window.CaroState.data.playerProfile;
+    const myFlag = window.CaroState.getCountryMeta(prof.country).flag;
+    const isEn = window.CaroI18n.getLang() === "en";
+
+    if (mode === "ai") {
+      aiDifficulty = opts.difficulty !== undefined ? opts.difficulty : window.CaroState.data.settings.aiDifficulty;
+      humanSide = opts.humanSide || 1;
+      const aiLabel = aiDifficulty === 4 ? (isEn ? "Caro God" : "Thần Cờ") : `AI Lv.${aiDifficulty + 1}`;
+      document.getElementById("lblPlayerXName").textContent = humanSide === 1 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
+      document.getElementById("lblPlayerOName").textContent = humanSide === 2 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
+      document.getElementById("lblModeBadge").textContent = aiDifficulty === 4 ? (isEn ? "IMPOSSIBLE" : "CỰC KHÓ") : `AI LV.${aiDifficulty + 1}`;
+    } else if (mode === "local") {
+      document.getElementById("lblPlayerXName").textContent = isEn ? "Player 1" : "Người 1";
+      document.getElementById("lblPlayerOName").textContent = isEn ? "Player 2" : "Người 2";
+      document.getElementById("lblModeBadge").textContent = "2P LOCAL";
+    } else if (mode === "online") {
+      const opp = window.CaroOnline.opponent;
+      const oppFlag = window.CaroState.getCountryMeta(opp.country).flag;
+      const hostName = window.CaroOnline.mySide === 1 ? `${myFlag} ${prof.name}` : `${oppFlag} ${opp.name}`;
+      const guestName = window.CaroOnline.mySide === 2 ? `${myFlag} ${prof.name}` : `${oppFlag} ${opp.name}`;
+      document.getElementById("lblPlayerXName").textContent = hostName;
+      document.getElementById("lblPlayerOName").textContent = guestName;
+      document.getElementById("lblModeBadge").textContent = `ONLINE #${window.CaroOnline.roomCode}`;
+    } else if (mode === "puzzle" && opts.puzzle) {
+      activePuzzle = opts.puzzle;
+      blockTwoEnds = false; // Puzzles use universal 5-in-a-row checkmate
+      for (const [px, py] of activePuzzle.x) board[py * N + px] = 1;
+      for (const [px, py] of activePuzzle.o) board[py * N + px] = 2;
+      document.getElementById("lblPlayerXName").textContent = `${myFlag} ${prof.name}`;
+      document.getElementById("lblPlayerOName").textContent = "🧩 Boss";
+      document.getElementById("lblModeBadge").textContent = `PUZZLE #${activePuzzle.id}`;
+      document.getElementById("puzzleHintBar").classList.remove("hidden");
+      document.getElementById("puzzleTitleHud").textContent = `#${activePuzzle.id} • ${isEn ? activePuzzle.titleEn : activePuzzle.titleVi}`;
+      document.getElementById("puzzleHintHud").textContent = isEn ? activePuzzle.hintEn : activePuzzle.hintVi;
+    }
+
+    navigateTo("gameplay");
+    resizeBoardCanvas(true);
+    updateGameplayHud();
+    drawBoard();
+
+    if (mode === "ai" && humanSide === 2) {
+      runAiTurn();
+    }
+  }
+
+  function updateGameplayHud() {
+    document.getElementById("pillPlayerX").classList.toggle("active", currentTurn === 1 && !gameOver);
+    document.getElementById("pillPlayerO").classList.toggle("active", currentTurn === 2 && !gameOver);
+
+    const statusEl = document.getElementById("turnStatusText");
+    if (aiThinking) {
+      statusEl.textContent = "🤖 " + window.CaroI18n.t("turnAi");
+    } else if (mode === "ai" || mode === "puzzle") {
+      statusEl.textContent = currentTurn === (mode === "puzzle" ? 1 : humanSide)
+        ? `⚡ ${window.CaroI18n.t("turnYou")} (${currentTurn === 1 ? "✕" : "◯"})`
+        : "🤖 " + window.CaroI18n.t("turnAi");
+    } else if (mode === "online") {
+      statusEl.textContent = currentTurn === window.CaroOnline.mySide
+        ? `⚡ ${window.CaroI18n.t("turnYou")} (${currentTurn === 1 ? "✕" : "◯"})`
+        : `⏳ ${window.CaroI18n.t("turnOpp")}`;
+    } else {
+      statusEl.textContent = currentTurn === 1 ? window.CaroI18n.t("turnP1") : window.CaroI18n.t("turnP2");
+    }
+
+    document.getElementById("hudRuleChip").textContent = `${N}×${N} • ` + (blockTwoEnds ? window.CaroI18n.t("ruleVN") : window.CaroI18n.t("ruleIntl"));
+
+    // Disable Undo on CỰC KHÓ (aiDifficulty === 4) and Online!
+    const undoBtn = document.getElementById("btnUndo");
+    const allowUndo = !gameOver && !aiThinking && moveHistory.length > 0 && mode !== "online" && !(mode === "ai" && aiDifficulty === 4);
+    undoBtn.disabled = !allowUndo;
+
+    const hintBtn = document.getElementById("btnHint");
+    hintBtn.disabled = gameOver || aiThinking || mode === "online" || (mode === "ai" && aiDifficulty === 4);
+
+    // Timer visibility
+    const timed = (mode === "ai" && aiDifficulty === 4) || mode === "online";
+    const tEl = document.getElementById("lblTurnTimer");
+    tEl.textContent = timed ? `${Math.ceil(turnTimeLeft)}s` : "∞";
+    tEl.classList.toggle("urgent", timed && turnTimeLeft <= 5.5);
+  }
+
+  // Board Tap Handler
+  canvas.addEventListener("pointerdown", (e) => {
+    if (gameOver || aiThinking) return;
+    if (mode === "ai" && currentTurn !== humanSide) return;
+    if (mode === "online" && currentTurn !== window.CaroOnline.mySide) return;
+    if (mode === "puzzle" && currentTurn !== 1) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const pad = 10;
+    const cell = (boardCssSize - pad * 2) / N;
+    const gx = Math.floor((e.clientX - rect.left - pad) / cell);
+    const gy = Math.floor((e.clientY - rect.top - pad) / cell);
+    if (gx < 0 || gx >= N || gy < 0 || gy >= N) return;
+    if (board[gy * N + gx] !== 0) return;
+
+    if (window.CaroState.data.settings.confirmMove) {
+      if (pendingCell && pendingCell.x === gx && pendingCell.y === gy) {
+        commitMove(gx, gy, false);
+      } else {
+        pendingCell = { x: gx, y: gy };
+        document.getElementById("btnConfirmMove").classList.remove("hidden");
+        drawBoard();
+      }
+    } else {
+      commitMove(gx, gy, false);
+    }
+  });
+
+  document.getElementById("btnConfirmMove").addEventListener("click", () => {
+    if (pendingCell) commitMove(pendingCell.x, pendingCell.y, false);
+  });
+
+  document.getElementById("btnUndo").addEventListener("click", () => {
+    if (gameOver || aiThinking || moveHistory.length === 0) return;
+    if (mode === "online" || (mode === "ai" && aiDifficulty === 4)) return;
+    const steps = (mode === "ai" && moveHistory.length >= 2) ? 2 : 1;
+    for (let i = 0; i < steps; i++) {
+      const m = moveHistory.pop();
+      if (m) { board[m.y * N + m.x] = 0; currentTurn = m.player; }
+    }
+    if (mode === "puzzle") puzzleMovesUsed = Math.max(0, puzzleMovesUsed - 1);
+    pendingCell = null;
+    updateGameplayHud();
+    drawBoard();
+  });
+
+  document.getElementById("btnHint").addEventListener("click", async () => {
+    if (gameOver || aiThinking) return;
+    showToast("💡 Đang phân tích nước đi tối ưu...");
+    const mv = await askAI(board, N, currentTurn, 3, blockTwoEnds);
+    if (mv) {
+      hintCell = mv;
+      drawBoard();
+    }
+  });
+
+  document.getElementById("btnToggleZoom").addEventListener("click", () => {
+    zoomMode = (zoomMode + 1) % 3;
+    resizeBoardCanvas(true);
+    const labels = ["🔍 Xem toàn bàn", "🔍 Cỡ vừa tay (kéo lướt)", "🔍 Phóng to cận cảnh"];
+    showToast(labels[zoomMode]);
+  });
+
+  document.getElementById("btnGameRestart").addEventListener("click", () => {
+    if (mode === "online" && window.CaroOnline.isConnected()) {
+      window.CaroOnline.sendRematch();
+      startMatch("online", { blockTwoEnds });
+    } else if (mode === "puzzle" && activePuzzle) {
+      startMatch("puzzle", { puzzle: activePuzzle });
+    } else {
+      startMatch(mode, { difficulty: aiDifficulty, humanSide, blockTwoEnds });
+    }
+  });
+
+  // 6 Live Voiced Cheeky Taunt Buttons!
+  document.querySelectorAll(".taunt-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.taunt);
+      const lang = window.CaroI18n.getLang();
+      const prof = window.CaroState.data.playerProfile;
+      window.CaroVoice.playExact("taunt", idx, lang, prof.name);
+      if (mode === "online" && window.CaroOnline.isConnected()) {
+        window.CaroOnline.sendTaunt(idx, lang);
+      }
+    });
+  });
+
+  // UI Refresh & Lists
+  function populateCountrySelect(selId) {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const isEn = window.CaroI18n.getLang() === "en";
+    if (sel.options.length === 0) {
+      window.CaroState.COUNTRIES.forEach(c => {
+        const o = document.createElement("option");
+        o.value = c.code;
+        sel.appendChild(o);
+      });
+    }
+    for (let i = 0; i < sel.options.length; i++) {
+      const c = window.CaroState.COUNTRIES[i];
+      if (c) sel.options[i].textContent = `${c.flag} ${isEn ? c.nameEn : c.nameVi}`;
+    }
+    sel.value = window.CaroState.data.playerProfile.country || "VN";
+  }
+
+  function refreshAllUI() {
+    const d = window.CaroState.data;
+    const isEn = window.CaroI18n.getLang() === "en";
+    const rank = window.CaroState.getRank(d.elo);
+
+    document.getElementById("btnQuickLang").textContent = window.CaroI18n.t("langLabel");
+    document.getElementById("menuCoins").textContent = d.coins;
+    document.getElementById("puzCoins").textContent = d.coins;
+    document.getElementById("themesCoins").textContent = d.coins;
+    document.getElementById("menuRankBadge").textContent = `${rank.icon} ${isEn ? rank.nameEn : rank.nameVi} • ${d.elo} Elo`;
+    document.getElementById("heroSubTxt").textContent = window.CaroI18n.t("heroSub");
+    document.getElementById("statWins").textContent = d.wins;
+    document.getElementById("statImpossible").textContent = d.impossibleWins;
+    document.getElementById("statPuzzles").textContent = `${d.solvedPuzzles.length}/15`;
+
+    document.getElementById("btnMenuPlayAi").textContent = window.CaroI18n.t("btnPlayAi");
+    document.getElementById("btnMenuOnline").textContent = window.CaroI18n.t("btnPlayOnline");
+    document.getElementById("lblMenuLocal").textContent = window.CaroI18n.t("btnPlayLocal");
+    document.getElementById("lblMenuPuzzles").textContent = window.CaroI18n.t("btnPuzzles");
+    document.getElementById("lblMenuLb").textContent = window.CaroI18n.t("btnLeaderboard");
+    document.getElementById("lblMenuThemes").textContent = window.CaroI18n.t("btnThemes");
+
+    const activeTheme = window.CaroState.THEMES.find(t => t.id === d.settings.activeTheme) || window.CaroState.THEMES[0];
+    document.getElementById("lblActiveThemeShort").textContent = isEn ? activeTheme.nameEn : activeTheme.nameVi;
+
+    // Taunt chip labels + action bar localization
+    const tLabels = window.CaroI18n.t("taunts");
+    document.querySelectorAll(".taunt-chip").forEach((el, i) => { if (tLabels[i]) el.textContent = tLabels[i]; });
+    document.getElementById("btnUndo").textContent = window.CaroI18n.t("btnUndo");
+    document.getElementById("btnHint").textContent = window.CaroI18n.t("btnHint");
+    document.getElementById("btnConfirmMove").textContent = window.CaroI18n.t("btnConfirm");
+    document.getElementById("btnGameRestart").textContent = window.CaroI18n.t("btnRestart");
+
+    // AI Setup sync
+    document.querySelectorAll("#aiDiffList .diff-opt").forEach(btn => {
+      btn.classList.toggle("active", Number(btn.dataset.diff) === d.settings.aiDifficulty);
+    });
+    document.getElementById("aiDiffDesc").textContent = window.CaroI18n.t("diffDescs")[d.settings.aiDifficulty];
+    document.querySelectorAll("#sizePair .seg-pill").forEach(b => {
+      b.classList.toggle("active", Number(b.dataset.size) === (d.settings.boardSize || 24));
+    });
+    document.querySelectorAll("#rulePair .seg-pill").forEach(b => {
+      b.classList.toggle("active", (b.dataset.rule === "vn") === d.settings.blockTwoEnds);
+    });
+    document.querySelectorAll("#sidePair .seg-pill").forEach(b => {
+      b.classList.toggle("active", Number(b.dataset.side) === humanSide);
+    });
+
+    // Settings checkboxes
+    document.getElementById("optBlockTwoEnds").checked = d.settings.blockTwoEnds;
+    document.getElementById("optConfirmMove").checked = d.settings.confirmMove;
+    document.getElementById("optVoiceTaunt").checked = d.settings.voiceTaunt;
+    document.getElementById("optSfx").checked = d.settings.sfx;
+    document.getElementById("optMusic").checked = d.settings.music;
+    document.getElementById("optWeather").checked = d.settings.weather;
+    document.getElementById("btnHudMusic").classList.toggle("active", d.settings.music);
+    document.querySelectorAll(".lang-pill").forEach(b => b.classList.toggle("active", b.dataset.lang === (isEn ? "en" : "vi")));
+
+    // Profile fields
+    populateCountrySelect("lbCountrySelect");
+    populateCountrySelect("onlineMyCountry");
+    ["lbPlayerName", "onlineMyName"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && document.activeElement !== el) el.value = d.playerProfile.name || "";
+    });
+
+    renderPuzzlesList();
+    renderLeaderboard();
+    renderThemesList();
+  }
+  window.__refreshCaroUI = refreshAllUI;
+
+  function renderPuzzlesList() {
+    const box = document.getElementById("puzzlesList");
+    if (!box) return;
+    const solved = window.CaroState.data.solvedPuzzles;
+    const isEn = window.CaroI18n.getLang() === "en";
+    box.innerHTML = "";
+    window.CaroPuzzles.PUZZLES.forEach(p => {
+      const done = solved.includes(p.id);
+      const card = document.createElement("div");
+      card.className = "puz-card" + (done ? " solved" : "");
+      card.innerHTML = `
+        <div class="puz-meta">
+          <h4>${done ? "✅" : "🧩"} #${p.id} ${isEn ? p.titleEn : p.titleVi}</h4>
+          <p>${isEn ? p.hintEn : p.hintVi} (+${p.reward} 🪙)</p>
+        </div>
+        <button class="puz-play-btn">${done ? "↻" : "▶"}</button>
+      `;
+      card.querySelector("button").addEventListener("click", () => startMatch("puzzle", { puzzle: p }));
+      box.appendChild(card);
+    });
+  }
+
+  function renderLeaderboard() {
+    const box = document.getElementById("leaderboardList");
+    if (!box) return;
+    const isEn = window.CaroI18n.getLang() === "en";
+    const rows = window.CaroState.getLeaderboard();
+    box.innerHTML = "";
+    rows.forEach(r => {
+      const cm = window.CaroState.getCountryMeta(r.country);
+      const rk = window.CaroState.getRank(r.elo);
+      const medal = r.rank === 1 ? "👑" : (r.rank === 2 ? "🥈" : (r.rank === 3 ? "🥉" : `#${r.rank}`));
+      const div = document.createElement("div");
+      div.className = "lb-row" + (r.isSelf ? " lb-self" : "") + (r.rank === 1 ? " lb-top1" : "");
+      div.innerHTML = `
+        <div class="lb-rank">${medal}</div>
+        <div class="lb-flag">${cm.flag}</div>
+        <div class="lb-user">
+          <strong>${r.name}${r.isSelf ? (isEn ? " (You)" : " (Bạn)") : ""}</strong>
+          <small>${isEn ? cm.nameEn : cm.nameVi} • ${rk.icon} ${isEn ? rk.nameEn : rk.nameVi}</small>
+        </div>
+        <div class="lb-score"><strong>${r.elo}</strong><span>Elo</span></div>
+      `;
+      box.appendChild(div);
+    });
+  }
+
+  function renderThemesList() {
+    const box = document.getElementById("themesList");
+    if (!box) return;
+    const d = window.CaroState.data;
+    const isEn = window.CaroI18n.getLang() === "en";
+    box.innerHTML = "";
+    window.CaroState.THEMES.forEach(t => {
+      const owned = d.unlockedThemes.includes(t.id);
+      const active = d.settings.activeTheme === t.id;
+      const card = document.createElement("div");
+      card.className = "theme-card";
+      card.innerHTML = `
+        <div class="theme-swatch" style="background:${t.grad}"></div>
+        <div class="theme-meta">
+          <h4>${isEn ? t.nameEn : t.nameVi}</h4>
+          <p>${isEn ? t.descEn : t.descVi}</p>
+        </div>
+        <button class="theme-action-btn ${active ? "active" : ""}">
+          ${active ? (isEn ? "Active" : "Đang dùng") : (owned ? (isEn ? "Use" : "Chọn") : `🔓 ${t.cost} 🪙`)}
+        </button>
+      `;
+      card.querySelector("button").addEventListener("click", () => {
+        if (!owned) {
+          if (d.coins < t.cost) { showToast(`Còn thiếu ${t.cost - d.coins} 🪙!`); return; }
+          d.coins -= t.cost;
+          d.unlockedThemes.push(t.id);
+        }
+        d.settings.activeTheme = t.id;
+        window.CaroState.save();
+        refreshAllUI();
+      });
+      box.appendChild(card);
+    });
+  }
+
+  // Bind Navigation & Buttons
+  document.querySelectorAll("[data-nav]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      window.CaroAudio.ensureCtx();
+      navigateTo(btn.dataset.nav);
+    });
+  });
+
+  document.getElementById("btnMenuLocal").addEventListener("click", () => startMatch("local"));
+  document.getElementById("btnBackFromGame").addEventListener("click", () => navigateTo("menu"));
+  document.getElementById("btnQuickLang").addEventListener("click", () => {
+    window.CaroI18n.toggleLang();
+    showToast(window.CaroI18n.t("langSwitched"));
+  });
+  document.querySelectorAll(".lang-pill").forEach(b => b.addEventListener("click", () => {
+    window.CaroI18n.setLang(b.dataset.lang);
+    showToast(window.CaroI18n.t("langSwitched"));
+  }));
+
+  document.querySelectorAll("#aiDiffList .diff-opt").forEach(btn => {
+    btn.addEventListener("click", () => {
+      window.CaroState.data.settings.aiDifficulty = Number(btn.dataset.diff);
+      window.CaroState.save();
+      refreshAllUI();
+    });
+  });
+  document.querySelectorAll("#sizePair .seg-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      window.CaroState.data.settings.boardSize = Number(btn.dataset.size);
+      window.CaroState.save();
+      refreshAllUI();
+    });
+  });
+  document.querySelectorAll("#rulePair .seg-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      window.CaroState.data.settings.blockTwoEnds = btn.dataset.rule === "vn";
+      window.CaroState.save();
+      refreshAllUI();
+    });
+  });
+  document.querySelectorAll("#sidePair .seg-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      humanSide = Number(btn.dataset.side);
+      refreshAllUI();
+    });
+  });
+  document.getElementById("btnStartAiMatch").addEventListener("click", () => {
+    startMatch("ai", {
+      difficulty: window.CaroState.data.settings.aiDifficulty,
+      humanSide,
+      blockTwoEnds: window.CaroState.data.settings.blockTwoEnds
+    });
+  });
+
+  // Online P2P Multiplayer Handlers
+  function syncOnlineProfile() {
+    const n = document.getElementById("onlineMyName").value.trim();
+    const c = document.getElementById("onlineMyCountry").value;
+    if (n) window.CaroState.data.playerProfile.name = n.slice(0, 16);
+    if (c) window.CaroState.data.playerProfile.country = c;
+    window.CaroState.save();
+  }
+
+  const onlineCallbacks = {
+    onRoomCreated: (code) => {
+      document.getElementById("roomWaitingBox").classList.remove("hidden");
+      document.getElementById("roomCodeDisplay").textContent = code;
+      document.getElementById("roomWaitStatus").textContent = "Đang chờ bạn bè nhập mã vào phòng...";
+      showToast(`🌐 Đã mở phòng #${code}!`);
+    },
+    onConnected: (info) => {
+      document.getElementById("roomWaitingBox").classList.add("hidden");
+      showToast(`⚡ Đã kết nối với ${info.opponent.name}!`);
+      startMatch("online", { blockTwoEnds: info.blockTwoEnds, boardSize: info.boardSize || 24 });
+    },
+    onRemoteMove: (x, y) => { commitMove(x, y, true); },
+    onRemoteTaunt: (idx, lang, senderName) => { window.CaroVoice.playExact("taunt", idx, lang, senderName); },
+    onRemoteRematch: () => {
+      showToast("↻ Đối thủ yêu cầu đấu lại ván mới!");
+      startMatch("online", { blockTwoEnds });
+    },
+    onDisconnected: () => { showToast("⚠️ Đối thủ đã rời phòng Online."); },
+    onError: (msg) => { showToast("❌ " + msg); }
+  };
+
+  document.getElementById("btnCreateOnlineRoom").addEventListener("click", () => {
+    syncOnlineProfile();
+    window.CaroOnline.createRoom(window.CaroState.data.playerProfile, window.CaroState.data.settings.blockTwoEnds, window.CaroState.data.settings.boardSize || 24, onlineCallbacks);
+  });
+  document.getElementById("btnJoinOnlineRoom").addEventListener("click", () => {
+    syncOnlineProfile();
+    const code = document.getElementById("joinCodeInput").value.trim();
+    showToast("🚀 Đang kết nối vào phòng...");
+    window.CaroOnline.joinRoom(code, window.CaroState.data.playerProfile, onlineCallbacks);
+  });
+  document.getElementById("btnCopyRoomCode").addEventListener("click", () => {
+    const code = window.CaroOnline.roomCode;
+    if (code && navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+    showToast(`📋 Đã copy mã phòng: ${code}`);
+  });
+  document.getElementById("btnCopyInviteLink").addEventListener("click", () => {
+    const url = `${location.origin}${location.pathname}?join=${window.CaroOnline.roomCode}`;
+    if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+    showToast("🔗 Đã copy link mời bạn bè!");
+  });
+
+  // Result modal actions
+  document.getElementById("btnResRematch").addEventListener("click", () => document.getElementById("btnGameRestart").click());
+  document.getElementById("btnResNextPuzzle").addEventListener("click", () => {
+    if (activePuzzle) {
+      const nxt = window.CaroPuzzles.PUZZLES.find(p => p.id === activePuzzle.id + 1);
+      if (nxt) startMatch("puzzle", { puzzle: nxt });
+    }
+  });
+  document.getElementById("btnResViewBoard").addEventListener("click", () => document.getElementById("resultModal").classList.add("hidden"));
+  document.getElementById("btnResMenu").addEventListener("click", () => navigateTo("menu"));
+
+  // Leaderboard Save Profile
+  document.getElementById("btnSaveLbProfile").addEventListener("click", () => {
+    const n = document.getElementById("lbPlayerName").value.trim();
+    const c = document.getElementById("lbCountrySelect").value;
+    window.CaroState.data.playerProfile = { name: n ? n.slice(0, 16) : "Kỳ Thủ", country: c || "VN" };
+    window.CaroState.save();
+    refreshAllUI();
+    showToast("✅ Đã lưu tên & cờ quốc gia!");
+  });
+
+  // Settings Toggles
+  const bindToggle = (id, key, extra) => {
+    document.getElementById(id).addEventListener("change", (e) => {
+      window.CaroState.data.settings[key] = e.target.checked;
+      window.CaroState.save();
+      if (extra) extra(e.target.checked);
+      refreshAllUI();
+    });
+  };
+  bindToggle("optBlockTwoEnds", "blockTwoEnds");
+  bindToggle("optConfirmMove", "confirmMove");
+  bindToggle("optVoiceTaunt", "voiceTaunt");
+  bindToggle("optSfx", "sfx");
+  bindToggle("optMusic", "music", (on) => window.CaroAudio.toggleMusic(on));
+  bindToggle("optWeather", "weather", () => window.CaroWeather.notifyUI());
+  document.getElementById("btnHudMusic").addEventListener("click", () => {
+    const next = !window.CaroState.data.settings.music;
+    window.CaroState.data.settings.music = next;
+    window.CaroState.save();
+    window.CaroAudio.toggleMusic(next);
+    refreshAllUI();
+  });
+  document.getElementById("btnResetCaro").addEventListener("click", () => {
+    window.CaroState.reset();
+    refreshAllUI();
+    showToast("Đã đặt lại toàn bộ dữ liệu.");
+  });
+
+  // Weather Location Picker
+  const locModal = document.getElementById("locationModal");
+  const openLoc = () => { locModal.classList.remove("hidden"); };
+  document.getElementById("menuWeatherPill").addEventListener("click", openLoc);
+  document.getElementById("btnOpenLocFromSettings").addEventListener("click", openLoc);
+  document.getElementById("btnCloseLocModal").addEventListener("click", () => locModal.classList.add("hidden"));
+  document.querySelectorAll(".loc-chip").forEach(chip => {
+    chip.addEventListener("click", async () => {
+      locModal.classList.add("hidden");
+      showToast(`📍 Đang cập nhật thời tiết ${chip.dataset.name}...`);
+      await window.CaroWeather.selectLocation(chip.dataset.lat, chip.dataset.lon, chip.dataset.name);
+    });
+  });
+  document.getElementById("btnLocSearch").addEventListener("click", async () => {
+    const q = document.getElementById("locSearchInput").value.trim();
+    const resBox = document.getElementById("locSearchResults");
+    if (q.length < 2) return;
+    resBox.classList.remove("hidden");
+    resBox.innerHTML = '<div class="small-note">Đang tìm...</div>';
+    const items = await window.CaroWeather.searchLocations(q);
+    resBox.innerHTML = "";
+    items.forEach(it => {
+      const b = document.createElement("button");
+      b.className = "loc-res-item";
+      b.textContent = `📍 ${it.name}${it.country ? " (" + it.country + ")" : ""}`;
+      b.addEventListener("click", async () => {
+        locModal.classList.add("hidden");
+        await window.CaroWeather.selectLocation(it.lat, it.lon, it.name);
+      });
+      resBox.appendChild(b);
+    });
+  });
+
+  // PC Test Panel Controls
+  document.getElementById("btnToggleDevPanel").addEventListener("click", () => {
+    const hidden = document.getElementById("devInspector").classList.toggle("hidden");
+    document.getElementById("btnToggleDevPanel").textContent = hidden ? "🛠️ Hiện bảng Test PC" : "🛠️ Ẩn bảng Test PC";
+  });
+  document.getElementById("devQuickImpossible").addEventListener("click", () => startMatch("ai", { difficulty: 4, humanSide: 1 }));
+  document.getElementById("devTestWinFw").addEventListener("click", () => window.CaroFireworks.launch("🎆 LÊN HẠNG THẦN CỜ! 🎆", "+320 Elo • +250 🪙", false));
+  document.getElementById("devTestTop1Fw").addEventListener("click", () => { window.CaroFireworks.launch("👑 KỶ LỤC #1 THẾ GIỚI! 🎆", "Vô địch Bảng Xếp Hạng Toàn Cầu!", true); window.CaroVoice.speak("win"); });
+  document.getElementById("devVoiceThreat").addEventListener("click", () => window.CaroVoice.speak("threat"));
+  document.getElementById("devVoiceBlock").addEventListener("click", () => window.CaroVoice.speak("block"));
+  document.getElementById("devVoiceTaunt").addEventListener("click", () => window.CaroVoice.speak("taunt"));
+  document.getElementById("devVoiceLose").addEventListener("click", () => window.CaroVoice.speak("lose"));
+  document.querySelectorAll("[data-wpreview]").forEach(b => b.addEventListener("click", () => window.CaroWeather.setPreview(Number(b.dataset.wpreview))));
+
+  // Automated Grandmaster AI Tactical Benchmark Test!
+  document.getElementById("btnRunCaroQa").addEventListener("click", async () => {
+    const log = [];
+    const ok = (c, m) => log.push(`${c ? "[PASS]" : "[FAIL]"} ${m}`);
+    document.getElementById("qaLog").textContent = "Đang kiểm tra trí tuệ AI Thần Cờ (VCF + Alpha-Beta)...";
+
+    // Test 1: VN Block-2-Ends Rule vs International Rule on 24x24 board
+    const tn = 24;
+    const bRule = new Uint8Array(tn * tn);
+    bRule[12 * tn + 8] = 2; // Blocked left by O
+    for (let x = 9; x <= 13; x++) bRule[12 * tn + x] = 1; // 5 X's
+    bRule[12 * tn + 14] = 2; // Blocked right by O
+    ok(window.CaroRules.checkWinAt(bRule, 11, 12, true, tn) === null, "VN Rule (24x24): 5 quân bị chặn 2 đầu CHƯA thắng");
+    ok(window.CaroRules.checkWinAt(bRule, 11, 12, false, tn) !== null, "Intl Rule (24x24): 5 quân thắng ngay");
+
+    // Test 2: AI Cực Khó MUST block player's open 4 immediately on 24x24
+    const bBlk = new Uint8Array(tn * tn);
+    bBlk[12 * tn + 10] = 1; bBlk[12 * tn + 11] = 1; bBlk[12 * tn + 12] = 1; bBlk[12 * tn + 13] = 1;
+    bBlk[11 * tn + 10] = 2; bBlk[11 * tn + 11] = 2;
+    const mBlk = await askAI(bBlk, tn, 2, 4, true);
+    ok((mBlk.x === 9 || mBlk.x === 14) && mBlk.y === 12, `AI Cực Khó (24x24) chặn nước 4 tức thì (${mBlk.x},${mBlk.y})`);
+
+    // Test 3: AI Cực Khó MUST spot forced 4-4 double-four winning fork on 24x24!
+    const bFork = new Uint8Array(tn * tn);
+    bFork[12*tn+10]=2; bFork[12*tn+11]=2; bFork[12*tn+13]=2;
+    bFork[10*tn+12]=2; bFork[11*tn+12]=2; bFork[13*tn+12]=2;
+    bFork[9*tn+9]=1; bFork[9*tn+10]=1; bFork[9*tn+11]=1;
+    const mFork = await askAI(bFork, tn, 2, 4, false);
+    ok(mFork.x === 12 && mFork.y === 12, `AI Cực Khó (24x24) đánh trúng giao điểm 4-4 chiếu bí (${mFork.x},${mFork.y}, ${mFork.reason})`);
+
+    // Test 4: AI Cực Khó blocks player's open 3 before it becomes open 4!
+    const bO3 = new Uint8Array(tn * tn);
+    bO3[12*tn+11]=1; bO3[12*tn+12]=1; bO3[12*tn+13]=1;
+    bO3[11*tn+11]=2; bO3[13*tn+13]=2;
+    const mO3 = await askAI(bO3, tn, 2, 4, false);
+    ok((mO3.x === 10 || mO3.x === 14) && mO3.y === 12, `AI Cực Khó (24x24) chặn 3 thoáng chính xác (${mO3.x},${mO3.y})`);
+
+    document.getElementById("qaLog").textContent = log.join("\n");
+  });
+
+  // Auto-join from URL invite link (?join=123456)
+  const params = new URLSearchParams(location.search);
+  const joinParam = params.get("join");
+  if (joinParam && /^\d{6}$/.test(joinParam)) {
+    navigateTo("online");
+    document.getElementById("joinCodeInput").value = joinParam;
+  }
+
+  // 60 FPS Render Loop (Weather + Fireworks + Turn Timer)
+  let lastT = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    window.CaroWeather.render(dt);
+    window.CaroFireworks.render(dt);
+
+    if (currentScreen === "gameplay" && !gameOver && !aiThinking) {
+      const timed = (mode === "ai" && aiDifficulty === 4) || mode === "online";
+      if (timed) {
+        const isMyTurn = (mode === "ai" && currentTurn === humanSide) || (mode === "online" && currentTurn === window.CaroOnline.mySide);
+        if (isMyTurn) {
+          turnTimeLeft -= dt;
+          const tEl = document.getElementById("lblTurnTimer");
+          if (tEl) {
+            tEl.textContent = `${Math.max(0, Math.ceil(turnTimeLeft))}s`;
+            tEl.classList.toggle("urgent", turnTimeLeft <= 5.5);
+          }
+          if (turnTimeLeft <= 0) {
+            gameOver = true;
+            showToast("⏰ Hết 20 giây! Bạn bị xử thua thời gian!");
+            handleMatchEnd(currentTurn === 1 ? 2 : 1);
+          }
+        }
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  window.CaroWeather.init(document.getElementById("weatherCanvas"));
+  window.CaroFireworks.init(document.getElementById("fireworksCanvas"));
+  refreshAllUI();
+  window.addEventListener("resize", () => {
+    window.CaroWeather.resize();
+    window.CaroFireworks.resize();
+    if (currentScreen === "gameplay") resizeBoardCanvas();
+  });
+  requestAnimationFrame(loop);
+})();

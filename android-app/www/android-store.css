@@ -1,0 +1,10 @@
+html, body {
+  position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+  margin: 0 !important; padding: 0 !important; overflow: hidden !important; display: block !important; background: #070b1a !important;
+}
+.dev-inspector, .floating-pc-toggle, .hw-btn, .mobile-status-bar, .home-indicator-wrap { display: none !important; }
+.workspace-stage, .smartphone-shell, .phone-bezel, .phone-frame {
+  position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+  margin: 0 !important; padding: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important;
+}
+.screen { padding-top: max(8px, env(safe-area-inset-top, 8px)) !important; padding-bottom: env(safe-area-inset-bottom, 4px) !important; }
