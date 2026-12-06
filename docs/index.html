@@ -305,6 +305,7 @@
                 <input type="checkbox" id="optWeather" class="toggle-switch" checked />
               </div>
               <button class="btn-secondary" id="btnOpenLocFromSettings">📍 Chọn khu vực thời tiết (Nhơn Trạch...)</button>
+              <button class="btn-secondary btn-rate-settings" id="btnOpenRateFromSettings">⭐ Đánh giá 5 sao &amp; Viết góp ý (+50 🪙)</button>
               <button class="btn-danger-ghost" id="btnResetCaro">🗑 Đặt lại dữ liệu</button>
             </div>
           </section>
@@ -346,6 +347,33 @@
             </div>
           </div>
 
+          <!-- 5-STAR RATING & FEEDBACK MODAL -->
+          <div id="rateModal" class="modal-overlay hidden">
+            <div class="modal-card rate-modal-card">
+              <h3 id="rateModalTitle">⭐ Đánh Giá CARO MASTER</h3>
+              <p class="small-note" id="rateModalSub">Anh/bạn thấy game thế nào? Chấm sao &amp; gửi góp ý giúp game ngày càng hay hơn nhé!</p>
+              <div class="rate-star-row" id="rateStarRow">
+                <button class="rate-star lit" data-star="1">★</button>
+                <button class="rate-star lit" data-star="2">★</button>
+                <button class="rate-star lit" data-star="3">★</button>
+                <button class="rate-star lit" data-star="4">★</button>
+                <button class="rate-star lit" data-star="5">★</button>
+              </div>
+              <div class="rate-mood-text" id="rateMoodText">🤩 Quá đỉnh! — Cảm ơn bạn đã ủng hộ 5 sao!</div>
+              <div class="rate-tags" id="rateTagRow">
+                <button class="rate-tag" data-tag="ai_hard">🔥 AI Cực Đã</button>
+                <button class="rate-tag" data-tag="voice_fun">🎀 Giọng Hài</button>
+                <button class="rate-tag" data-tag="ui_nice">✨ Giao Diện Đẹp</button>
+                <button class="rate-tag" data-tag="suggest">💡 Góp Ý Mới</button>
+              </div>
+              <textarea id="rateCommentInput" class="rate-textarea" rows="3" maxlength="300" placeholder="Viết góp ý hoặc ý tưởng tính năng mới tại đây..."></textarea>
+              <div class="modal-actions">
+                <button class="btn-primary-glow" id="btnSubmitRating">⭐ Gửi &amp; Đánh giá CH Play (+50 🪙)</button>
+                <button class="btn-secondary" id="btnRateLater">Để Sau</button>
+              </div>
+            </div>
+          </div>
+
           <div class="home-indicator-wrap"><div class="home-indicator"></div></div>
         </div>
       </div>
@@ -375,6 +403,7 @@
           <button id="devVoiceBlock">😱 Chặn Kịp</button>
           <button id="devVoiceTaunt">😂 Cà Khịa</button>
           <button id="devVoiceLose">😜 Thua Máy</button>
+          <button id="devTestRateModal" style="grid-column: span 2; background: rgba(250,204,21,0.2); border-color: rgba(250,204,21,0.55); color: #fef08a;">⭐ Test Hỏi Đánh Giá 5 Sao &amp; Góp Ý</button>
         </div>
       </div>
       <div class="dev-section">
@@ -402,6 +431,7 @@
   <script src="js/weather.js"></script>
   <script src="js/fireworks.js"></script>
   <script src="js/online.js"></script>
+  <script src="js/rateFeedback.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

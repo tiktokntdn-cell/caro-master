@@ -950,7 +950,11 @@
     }
   });
   document.getElementById("btnResViewBoard").addEventListener("click", () => document.getElementById("resultModal").classList.add("hidden"));
-  document.getElementById("btnResMenu").addEventListener("click", () => navigateTo("menu"));
+  document.getElementById("btnResMenu").addEventListener("click", () => {
+    navigateTo("menu");
+    const d = window.CaroState.data;
+    if (window.CaroRateModal) window.CaroRateModal.maybeAutoPrompt(d.wins, d.wins + d.losses + d.draws);
+  });
 
   // Leaderboard Save Profile
   document.getElementById("btnSaveLbProfile").addEventListener("click", () => {
@@ -1117,6 +1121,13 @@
 
   window.CaroWeather.init(document.getElementById("weatherCanvas"));
   window.CaroFireworks.init(document.getElementById("fireworksCanvas"));
+  if (window.CaroRateModal) {
+    window.CaroRateModal.init(showToast);
+    const bSetRate = document.getElementById("btnOpenRateFromSettings");
+    if (bSetRate) bSetRate.addEventListener("click", () => window.CaroRateModal.open());
+    const bDevRate = document.getElementById("devTestRateModal");
+    if (bDevRate) bDevRate.addEventListener("click", () => window.CaroRateModal.open());
+  }
   refreshAllUI();
   window.addEventListener("resize", () => {
     window.CaroWeather.resize();
