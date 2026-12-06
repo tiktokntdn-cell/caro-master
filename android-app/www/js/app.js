@@ -15,8 +15,9 @@
   let winLine = null;
   let aiThinking = false;
   let pendingCell = null; // For Confirm-Tap mode
+  let hoverCell = null; // Live fingertip/mouse hover target cell (prevents mis-clicks!)
   let hintCell = null;
-  let zoomMode = 1; // 1 = Big Eye-Friendly 30px/cell (Smooth Drag Pan!), 2 = Close-up 38px, 0 = Full Board Overview
+  let zoomMode = 1; // 1 = Balanced Crisp 23px/cell (Smooth Drag Pan!), 2 = Close-up 30px, 0 = Full Board Overview
   let turnTimeLeft = 20.0;
   let activePuzzle = null;
   let puzzleMovesUsed = 0;
@@ -104,11 +105,11 @@
       // Full board overview (or 15x15 puzzle fit)
       sz = Math.max(320, fitBase);
     } else if (zoomMode === 1) {
-      // Big eye-friendly 30px per square (~11x11 crisp squares visible + smooth drag pan across entire board!)
-      sz = Math.max(fitBase, N * 30 + 20);
+      // Balanced crisp 23px per square (~15x15 sharp squares visible + smooth drag pan across entire board!)
+      sz = Math.max(fitBase, N * 23 + 20);
     } else {
-      // Extra large close-up 38px per square
-      sz = Math.max(fitBase, N * 38 + 20);
+      // Close-up 30px per square
+      sz = Math.max(fitBase, N * 30 + 20);
     }
     boardCssSize = sz;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -190,54 +191,88 @@
     const cell = (sz - pad * 2) / N;
     ctx.clearRect(0, 0, sz, sz);
 
-    // 1. Theme background + grid
+    // 1. Theme background + crisp high-contrast pixel-snapped grid lines
+    let gridStroke = "rgba(37, 99, 235, 0.72)";
+    let borderStroke = "rgba(30, 64, 175, 0.9)";
     if (theme === "notebook") {
       ctx.fillStyle = "#faf8f2";
       ctx.fillRect(0, 0, sz, sz);
       // Red school notebook left margin
-      ctx.strokeStyle = "rgba(239, 68, 68, 0.35)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.42)";
+      ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(pad + cell * 0.45, 0); ctx.lineTo(pad + cell * 0.45, sz); ctx.stroke();
-      ctx.strokeStyle = "rgba(59, 130, 246, 0.34)";
-      ctx.lineWidth = 1;
+      gridStroke = "rgba(37, 99, 235, 0.68)";
+      borderStroke = "rgba(30, 64, 175, 0.92)";
     } else if (theme === "wood") {
       const g = ctx.createLinearGradient(0, 0, sz, sz);
       g.addColorStop(0, "#f5d07a"); g.addColorStop(0.5, "#dfa84c"); g.addColorStop(1, "#c4842c");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, sz, sz);
-      ctx.strokeStyle = "rgba(88, 45, 12, 0.55)";
-      ctx.lineWidth = 1;
+      gridStroke = "rgba(69, 26, 3, 0.82)";
+      borderStroke = "rgba(69, 26, 3, 0.96)";
     } else if (theme === "jade") {
       const g = ctx.createLinearGradient(0, 0, sz, sz);
       g.addColorStop(0, "#065f46"); g.addColorStop(1, "#042f2e");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, sz, sz);
-      ctx.strokeStyle = "rgba(250, 204, 21, 0.32)";
-      ctx.lineWidth = 1;
+      gridStroke = "rgba(253, 224, 71, 0.62)";
+      borderStroke = "rgba(250, 204, 21, 0.88)";
     } else {
       const g = ctx.createLinearGradient(0, 0, sz, sz);
       g.addColorStop(0, "#0b1128"); g.addColorStop(1, "#040612");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, sz, sz);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
-      ctx.lineWidth = 1;
+      gridStroke = "rgba(56, 189, 248, 0.58)";
+      borderStroke = "rgba(125, 211, 252, 0.9)";
     }
 
+    ctx.strokeStyle = gridStroke;
+    ctx.lineWidth = 1.25;
+    const xStart = Math.round(pad) + 0.5;
+    const xEnd = Math.round(pad + cell * N) + 0.5;
     for (let i = 0; i <= N; i++) {
-      const p = pad + i * cell;
-      ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, pad + cell * N); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(pad + cell * N, p); ctx.stroke();
+      const p = Math.round(pad + i * cell) + 0.5;
+      ctx.beginPath(); ctx.moveTo(p, xStart); ctx.lineTo(p, xEnd); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(xStart, p); ctx.lineTo(xEnd, p); ctx.stroke();
     }
+    // Crisp outer frame around entire grid
+    ctx.strokeStyle = borderStroke;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(xStart, xStart, xEnd - xStart, xEnd - xStart);
 
     // Center & corner star dots scaled dynamically to board size N
     const m = (N / 2) | 0;
     const edge = N >= 24 ? 4 : 3;
     const stars = [[edge,edge],[N-1-edge,edge],[m,m],[edge,N-1-edge],[N-1-edge,N-1-edge]];
-    ctx.fillStyle = theme === "notebook" ? "rgba(37,99,235,0.4)" : (theme === "wood" ? "rgba(69,26,3,0.65)" : "rgba(250,204,21,0.55)");
+    ctx.fillStyle = theme === "notebook" ? "rgba(30,64,175,0.65)" : (theme === "wood" ? "rgba(69,26,3,0.85)" : "rgba(250,204,21,0.8)");
     for (const [sx, sy] of stars) {
       ctx.beginPath();
-      ctx.arc(pad + (sx + 0.5) * cell, pad + (sy + 0.5) * cell, 2.6, 0, Math.PI * 2);
+      ctx.arc(pad + (sx + 0.5) * cell, pad + (sy + 0.5) * cell, 2.8, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Live Fingertip / Cursor Hover Target Highlight (crystal-clear square selection before click!)
+    if (hoverCell && !gameOver && !aiThinking && board[hoverCell.y * N + hoverCell.x] === 0) {
+      const canPlaceNow =
+        (mode === "local") ||
+        (mode === "ai" && currentTurn === humanSide) ||
+        (mode === "online" && currentTurn === window.CaroOnline.mySide) ||
+        (mode === "puzzle" && currentTurn === 1);
+      if (canPlaceNow) {
+        const hx0 = pad + hoverCell.x * cell;
+        const hy0 = pad + hoverCell.y * cell;
+        ctx.save();
+        ctx.fillStyle = currentTurn === 1 ? "rgba(37, 99, 235, 0.16)" : "rgba(225, 29, 72, 0.16)";
+        ctx.fillRect(hx0 + 1, hy0 + 1, cell - 2, cell - 2);
+        ctx.strokeStyle = currentTurn === 1 ? "#2563eb" : "#e11d48";
+        if (theme === "neon" || theme === "jade") {
+          ctx.strokeStyle = currentTurn === 1 ? "#38bdf8" : "#fb7185";
+        }
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(hx0 + 1.2, hy0 + 1.2, cell - 2.4, cell - 2.4);
+        ctx.restore();
+        drawPiece(hoverCell.x, hoverCell.y, currentTurn, cell, pad, theme, 0.42, false);
+      }
     }
 
     // Hint glow
@@ -360,6 +395,7 @@
     board[y * N + x] = p;
     moveHistory.push({ x, y, player: p });
     pendingCell = null;
+    hoverCell = null;
     hintCell = null;
     document.getElementById("btnConfirmMove").classList.add("hidden");
 
@@ -542,6 +578,7 @@
     winLine = null;
     aiThinking = false;
     pendingCell = null;
+    hoverCell = null;
     hintCell = null;
     zoomMode = (mode === "puzzle") ? 0 : 1; // Big eye-friendly 30px cells with 1-finger smooth pan!
     turnTimeLeft = 20.0;
@@ -637,9 +674,19 @@
     tEl.classList.toggle("urgent", timed && turnTimeLeft <= 5.5);
   }
 
-  // Silky 1-Finger Touch & Mouse Drag Panning + Crisp Tap Placement (never drops stone accidentally while panning!)
+  // Silky 1-Finger Touch & Mouse Drag Panning + Crisp Pointer Hover Targeting + Tap Placement
   const boardStageEl = document.getElementById("boardStage");
   let panActive = false, panMoved = false, panStartX = 0, panStartY = 0, panInitL = 0, panInitT = 0;
+
+  function pointerToCell(e) {
+    const rect = canvas.getBoundingClientRect();
+    const pad = 10;
+    const cell = (boardCssSize - pad * 2) / N;
+    const gx = Math.floor((e.clientX - rect.left - pad) / cell);
+    const gy = Math.floor((e.clientY - rect.top - pad) / cell);
+    if (gx < 0 || gx >= N || gy < 0 || gy >= N) return null;
+    return { x: gx, y: gy };
+  }
 
   canvas.addEventListener("pointerdown", (e) => {
     panActive = true;
@@ -648,20 +695,42 @@
     panStartY = e.clientY;
     panInitL = boardStageEl.scrollLeft;
     panInitT = boardStageEl.scrollTop;
-    boardStageEl.classList.add("panning");
+    const hc = pointerToCell(e);
+    hoverCell = (hc && board[hc.y * N + hc.x] === 0) ? hc : null;
+    drawBoard();
     if (canvas.setPointerCapture) {
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     }
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!panActive) return;
-    const dx = e.clientX - panStartX;
-    const dy = e.clientY - panStartY;
-    if (Math.hypot(dx, dy) > 7) {
-      panMoved = true;
-      boardStageEl.scrollLeft = panInitL - dx;
-      boardStageEl.scrollTop = panInitT - dy;
+    if (panActive) {
+      const dx = e.clientX - panStartX;
+      const dy = e.clientY - panStartY;
+      if (Math.hypot(dx, dy) > 7) {
+        panMoved = true;
+        hoverCell = null;
+        boardStageEl.classList.add("panning");
+        boardStageEl.scrollLeft = panInitL - dx;
+        boardStageEl.scrollTop = panInitT - dy;
+        drawBoard();
+      }
+      return;
+    }
+    // Live fingertip / cursor hover highlight!
+    const hc = pointerToCell(e);
+    const valid = hc && board[hc.y * N + hc.x] === 0 ? hc : null;
+    const changed = (!hoverCell && valid) || (hoverCell && !valid) || (hoverCell && valid && (hoverCell.x !== valid.x || hoverCell.y !== valid.y));
+    if (changed) {
+      hoverCell = valid;
+      drawBoard();
+    }
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    if (!panActive && hoverCell) {
+      hoverCell = null;
+      drawBoard();
     }
   });
 
@@ -677,12 +746,9 @@
     if (mode === "online" && currentTurn !== window.CaroOnline.mySide) return;
     if (mode === "puzzle" && currentTurn !== 1) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const pad = 10;
-    const cell = (boardCssSize - pad * 2) / N;
-    const gx = Math.floor((e.clientX - rect.left - pad) / cell);
-    const gy = Math.floor((e.clientY - rect.top - pad) / cell);
-    if (gx < 0 || gx >= N || gy < 0 || gy >= N) return;
+    const pt = pointerToCell(e);
+    if (!pt) return;
+    const { x: gx, y: gy } = pt;
     if (board[gy * N + gx] !== 0) return;
 
     if (window.CaroState.data.settings.confirmMove) {
@@ -698,7 +764,7 @@
     }
   }
   canvas.addEventListener("pointerup", endBoardPointer);
-  canvas.addEventListener("pointercancel", () => { panActive = false; boardStageEl.classList.remove("panning"); });
+  canvas.addEventListener("pointercancel", () => { panActive = false; hoverCell = null; boardStageEl.classList.remove("panning"); drawBoard(); });
 
   document.getElementById("btnConfirmMove").addEventListener("click", () => {
     if (pendingCell) commitMove(pendingCell.x, pendingCell.y, false);
@@ -731,7 +797,10 @@
   document.getElementById("btnToggleZoom").addEventListener("click", () => {
     zoomMode = (zoomMode + 1) % 3;
     resizeBoardCanvas(true);
-    const labels = ["🔍 Toàn bàn (nhìn tổng thể)", "🔍 Ô to rõ 30px (kéo tay lướt)", "🔍 Phóng to cận cảnh 38px"];
+    const isEn = window.CaroI18n.getLang() === "en";
+    const labels = isEn
+      ? ["🔍 Full Board Overview", "🔍 Balanced Crisp 23px (Drag to pan)", "🔍 Close-Up 30px"]
+      : ["🔍 Toàn bàn (nhìn tổng thể)", "🔍 Ô vừa mắt rõ nét 23px (kéo lướt)", "🔍 Phóng to cận cảnh 30px"];
     showToast(labels[zoomMode]);
   });
 

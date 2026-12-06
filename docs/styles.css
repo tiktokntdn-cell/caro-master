@@ -262,13 +262,14 @@ button, input, select { font-family: inherit; }
 
 .board-stage {
   flex: 1; position: relative; overflow: auto; display: flex; align-items: center; justify-content: center;
-  padding: 6px; -webkit-overflow-scrolling: touch; cursor: grab;
+  padding: 6px; -webkit-overflow-scrolling: touch; cursor: pointer;
 }
 .board-stage.panning { cursor: grabbing; }
 .caro-canvas {
   border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.55);
-  touch-action: none; cursor: inherit; display: block; flex-shrink: 0;
+  touch-action: none; cursor: pointer; display: block; flex-shrink: 0;
 }
+.board-stage.panning .caro-canvas { cursor: grabbing; }
 .btn-global-match { background: linear-gradient(135deg, #10b981, #0ea5e9) !important; box-shadow: 0 8px 24px rgba(14, 165, 233, 0.42) !important; }
 
 .taunt-strip {
