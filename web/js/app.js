@@ -28,7 +28,7 @@
 
   function initWorker() {
     if (aiWorker) aiWorker.terminate();
-    aiWorker = new Worker("js/aiWorker.js");
+    aiWorker = new Worker("js/aiWorker.js?v=20");
     aiWorker.onmessage = function (e) {
       const { id, move } = e.data;
       if (id === aiReqId && pendingAiResolve) {
@@ -1207,6 +1207,34 @@
     ok(didExpand && N === 30 && board[15 * 30 + 15] === 1, "Tự mở rộng bàn cờ khi đánh sát mép (24x24 -> 30x30 giữ nguyên quân)");
     mode = savedMode; N = savedN; board = savedBoard;
     if (currentScreen === "gameplay") resizeBoardCanvas(false);
+
+    // Test 6: Broken Open-3 Defense (_XX_X_) — AI v2.0 MUST block!
+    const bBrk3 = new Uint8Array(tn * tn);
+    bBrk3[12*tn+10]=1; bBrk3[12*tn+11]=1; bBrk3[12*tn+13]=1;
+    bBrk3[15*tn+15]=2; bBrk3[15*tn+16]=2;
+    const mBrk3 = await askAI(bBrk3, tn, 2, 3, true);
+    ok((mBrk3.x === 12 || mBrk3.x === 9 || mBrk3.x === 14) && mBrk3.y === 12, `AI v2.0 chặn 3 thoáng đứt quãng _XX_X_ (${mBrk3.x},${mBrk3.y}, ${mBrk3.reason})`);
+
+    // Test 7: Hidden 3-3 Double-Three Sniper — AI v2.0 snipes golden intersection BEFORE player plays it!
+    const bD3 = new Uint8Array(tn * tn);
+    bD3[12*tn+10]=1; bD3[12*tn+11]=1; // Horizontal live-2 aiming at (12,12)
+    bD3[10*tn+12]=1; bD3[11*tn+12]=1; // Vertical live-2 aiming at (12,12)
+    bD3[16*tn+16]=2; bD3[16*tn+17]=2;
+    const mD3 = await askAI(bD3, tn, 2, 3, true);
+    ok(mD3.x === 12 && mD3.y === 12, `AI v2.0 Sniper bóp chết bẫy 3-3 ẩn tại giao điểm (${mD3.x},${mD3.y}, ${mD3.reason})`);
+
+    // Test 8: Multi-Step Forced VCF Checkmate (ignores opponent's Open-3 and mates in 2 forcing moves!)
+    const bVcf = new Uint8Array(tn * tn);
+    // Clean non-diagonal 2-move forced VCF for AI (O=2):
+    // Vert x=10: X(10,9), O(10,10..12) | Horiz y=13: O(12,13), O(13,13), X(14,13) | Vert x=11: X(11,12), O(11,14..16), X(11,18)
+    bVcf[9*tn+10]=1; bVcf[10*tn+10]=2; bVcf[11*tn+10]=2; bVcf[12*tn+10]=2;
+    bVcf[13*tn+12]=2; bVcf[13*tn+13]=2; bVcf[13*tn+14]=1;
+    bVcf[12*tn+11]=1; bVcf[14*tn+11]=2; bVcf[15*tn+11]=2; bVcf[16*tn+11]=2; bVcf[18*tn+11]=1;
+    // Distractor: Player X has an Open-3 far away at (5,5)-(7,5)
+    bVcf[5*tn+5]=1; bVcf[5*tn+6]=1; bVcf[5*tn+7]=1;
+    const mVcf = await askAI(bVcf, tn, 2, 3, false);
+    ok(((mVcf.x === 10 && mVcf.y === 13) || (mVcf.x === 11 && mVcf.y === 13)) && mVcf.reason === "vcf_checkmate",
+       `AI v2.0 chiếu bí VCF liên hoàn 2 bước (${mVcf.x},${mVcf.y}, ${mVcf.reason})`);
 
     document.getElementById("qaLog").textContent = log.join("\n");
   });
