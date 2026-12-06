@@ -4,8 +4,8 @@ const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
 let N = 24;
 let SIZE = 24 * 24;
 
-// Preallocate Zobrist tables for up to 32x32 boards (1024 cells * 3 states)
-const MAX_SIZE = 32 * 32;
+// Preallocate Zobrist tables for up to 44x44 auto-expanded boards (1936 cells * 3 states)
+const MAX_SIZE = 44 * 44;
 const Z1 = new Uint32Array(MAX_SIZE * 3);
 const Z2 = new Uint32Array(MAX_SIZE * 3);
 (function initZobrist() {

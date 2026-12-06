@@ -16,7 +16,7 @@
   let aiThinking = false;
   let pendingCell = null; // For Confirm-Tap mode
   let hintCell = null;
-  let zoomMode = 0; // 0 = Full Board Fit, 1 = Comfort Scroll (24px/cell), 2 = Close-up Zoom (32px/cell)
+  let zoomMode = 1; // 1 = Big Eye-Friendly 30px/cell (Smooth Drag Pan!), 2 = Close-up 38px, 0 = Full Board Overview
   let turnTimeLeft = 20.0;
   let activePuzzle = null;
   let puzzleMovesUsed = 0;
@@ -100,15 +100,15 @@
     if (!stage) return;
     const fitBase = Math.floor(Math.min(stage.clientWidth - 10, stage.clientHeight - 10));
     let sz;
-    if (zoomMode === 0) {
-      // Full board overview: shows ALL 24x24 / 30x30 squares at once!
+    if (mode === "puzzle" || zoomMode === 0) {
+      // Full board overview (or 15x15 puzzle fit)
       sz = Math.max(320, fitBase);
     } else if (zoomMode === 1) {
-      // Comfort thumb-friendly scroll (24px per square, auto-centered!)
-      sz = Math.max(fitBase, N * 24 + 20);
+      // Big eye-friendly 30px per square (~11x11 crisp squares visible + smooth drag pan across entire board!)
+      sz = Math.max(fitBase, N * 30 + 20);
     } else {
-      // Close-up tactical zoom (32px per square)
-      sz = Math.max(fitBase, N * 32 + 20);
+      // Extra large close-up 38px per square
+      sz = Math.max(fitBase, N * 38 + 20);
     }
     boardCssSize = sz;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -118,7 +118,6 @@
     canvas.height = Math.floor(sz * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Toggle alignment so oversized scrollable canvas never clips top/left!
     stage.style.alignItems = sz > stage.clientHeight ? "flex-start" : "center";
     stage.style.justifyContent = sz > stage.clientWidth ? "flex-start" : "center";
     if (recenter && (sz > stage.clientWidth || sz > stage.clientHeight)) {
@@ -126,6 +125,62 @@
       stage.scrollTop = Math.max(0, (sz - stage.clientHeight) / 2);
     }
     drawBoard();
+  }
+
+  function scrollToCell(x, y, instant) {
+    const stage = document.getElementById("boardStage");
+    if (!stage || boardCssSize <= Math.min(stage.clientWidth, stage.clientHeight)) return;
+    const pad = 10;
+    const cell = (boardCssSize - pad * 2) / N;
+    const cx = pad + (x + 0.5) * cell;
+    const cy = pad + (y + 0.5) * cell;
+    const margin = cell * 2.2;
+    const inViewX = cx >= stage.scrollLeft + margin && cx <= stage.scrollLeft + stage.clientWidth - margin;
+    const inViewY = cy >= stage.scrollTop + margin && cy <= stage.scrollTop + stage.clientHeight - margin;
+    if (!inViewX || !inViewY) {
+      const targetL = Math.max(0, cx - stage.clientWidth / 2);
+      const targetT = Math.max(0, cy - stage.clientHeight / 2);
+      if (instant) { stage.scrollLeft = targetL; stage.scrollTop = targetT; }
+      else stage.scrollTo({ left: targetL, top: targetT, behavior: "smooth" });
+    }
+  }
+
+  // Auto-expand board seamlessly (+6 rows & cols, +3 on each side, up to 40x40 = 1600 squares!)
+  // whenever any move approaches within 2 squares of the edge!
+  function expandBoardIfNearEdge(x, y) {
+    if (mode === "puzzle" || N >= 40) return false;
+    if (x > 1 && x < N - 2 && y > 1 && y < N - 2) return false;
+
+    const addEachSide = Math.min(3, Math.floor((40 - N) / 2));
+    if (addEachSide <= 0) return false;
+    const oldN = N;
+    const newN = oldN + addEachSide * 2;
+    const newBoard = new Uint8Array(newN * newN);
+    for (let ry = 0; ry < oldN; ry++) {
+      for (let rx = 0; rx < oldN; rx++) {
+        const v = board[ry * oldN + rx];
+        if (v) newBoard[(ry + addEachSide) * newN + (rx + addEachSide)] = v;
+      }
+    }
+    board = newBoard;
+    N = newN;
+    for (const m of moveHistory) { m.x += addEachSide; m.y += addEachSide; }
+    if (pendingCell) { pendingCell.x += addEachSide; pendingCell.y += addEachSide; }
+    if (hintCell) { hintCell.x += addEachSide; hintCell.y += addEachSide; }
+    if (winLine) { for (const pt of winLine) { pt.x += addEachSide; pt.y += addEachSide; } }
+
+    const stage = document.getElementById("boardStage");
+    const prevCell = (boardCssSize - 20) / oldN;
+    const prevSL = stage ? stage.scrollLeft : 0;
+    const prevST = stage ? stage.scrollTop : 0;
+    resizeBoardCanvas(false);
+    if (stage && zoomMode !== 0) {
+      const newCell = (boardCssSize - 20) / N;
+      stage.scrollLeft = prevSL + addEachSide * newCell;
+      stage.scrollTop = prevST + addEachSide * prevCell;
+    }
+    showToast(`✨ Đã tự mở rộng bàn cờ lên ${N}×${N} ô!`);
+    return true;
   }
 
   function drawBoard() {
@@ -310,6 +365,9 @@
 
     window.CaroAudio.playStonePlace(p === 1);
     drawBoard();
+    if (fromRemote || (mode === "ai" && p !== humanSide)) {
+      scrollToCell(x, y, false);
+    }
 
     if (mode === "online" && !fromRemote) {
       window.CaroOnline.sendMove(x, y);
@@ -324,6 +382,10 @@
       handleMatchEnd(winRes.winner);
       return true;
     }
+
+    // Auto-expand board seamlessly if player/AI plays near the border!
+    expandBoardIfNearEdge(x, y);
+
     if (window.CaroRules.isBoardFull(board, N)) {
       gameOver = true;
       handleMatchEnd(0);
@@ -481,7 +543,7 @@
     aiThinking = false;
     pendingCell = null;
     hintCell = null;
-    zoomMode = 0; // Start showing the entire spacious 24x24 / 30x30 board clearly; tap 🔍 to zoom in!
+    zoomMode = (mode === "puzzle") ? 0 : 1; // Big eye-friendly 30px cells with 1-finger smooth pan!
     turnTimeLeft = 20.0;
     activePuzzle = null;
     puzzleMovesUsed = 0;
@@ -575,8 +637,41 @@
     tEl.classList.toggle("urgent", timed && turnTimeLeft <= 5.5);
   }
 
-  // Board Tap Handler
+  // Silky 1-Finger Touch & Mouse Drag Panning + Crisp Tap Placement (never drops stone accidentally while panning!)
+  const boardStageEl = document.getElementById("boardStage");
+  let panActive = false, panMoved = false, panStartX = 0, panStartY = 0, panInitL = 0, panInitT = 0;
+
   canvas.addEventListener("pointerdown", (e) => {
+    panActive = true;
+    panMoved = false;
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    panInitL = boardStageEl.scrollLeft;
+    panInitT = boardStageEl.scrollTop;
+    boardStageEl.classList.add("panning");
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!panActive) return;
+    const dx = e.clientX - panStartX;
+    const dy = e.clientY - panStartY;
+    if (Math.hypot(dx, dy) > 7) {
+      panMoved = true;
+      boardStageEl.scrollLeft = panInitL - dx;
+      boardStageEl.scrollTop = panInitT - dy;
+    }
+  });
+
+  function endBoardPointer(e) {
+    if (!panActive) return;
+    const wasDrag = panMoved;
+    panActive = false;
+    boardStageEl.classList.remove("panning");
+    if (wasDrag) return; // Dragged to pan board -> DO NOT place a stone!
+
     if (gameOver || aiThinking) return;
     if (mode === "ai" && currentTurn !== humanSide) return;
     if (mode === "online" && currentTurn !== window.CaroOnline.mySide) return;
@@ -601,7 +696,9 @@
     } else {
       commitMove(gx, gy, false);
     }
-  });
+  }
+  canvas.addEventListener("pointerup", endBoardPointer);
+  canvas.addEventListener("pointercancel", () => { panActive = false; boardStageEl.classList.remove("panning"); });
 
   document.getElementById("btnConfirmMove").addEventListener("click", () => {
     if (pendingCell) commitMove(pendingCell.x, pendingCell.y, false);
@@ -634,7 +731,7 @@
   document.getElementById("btnToggleZoom").addEventListener("click", () => {
     zoomMode = (zoomMode + 1) % 3;
     resizeBoardCanvas(true);
-    const labels = ["🔍 Xem toàn bàn", "🔍 Cỡ vừa tay (kéo lướt)", "🔍 Phóng to cận cảnh"];
+    const labels = ["🔍 Toàn bàn (nhìn tổng thể)", "🔍 Ô to rõ 30px (kéo tay lướt)", "🔍 Phóng to cận cảnh 38px"];
     showToast(labels[zoomMode]);
   });
 
@@ -899,15 +996,22 @@
   }
 
   const onlineCallbacks = {
+    onStatus: (msg) => {
+      document.getElementById("globalSearchBox").classList.remove("hidden");
+      document.getElementById("globalSearchStatus").textContent = msg;
+    },
     onRoomCreated: (code) => {
+      document.getElementById("globalSearchBox").classList.add("hidden");
       document.getElementById("roomWaitingBox").classList.remove("hidden");
       document.getElementById("roomCodeDisplay").textContent = code;
-      document.getElementById("roomWaitStatus").textContent = "Đang chờ bạn bè nhập mã vào phòng...";
+      document.getElementById("roomWaitStatus").textContent = "Gửi mã 4 số hoặc link mời cho bạn bè ở bất kỳ quốc gia nào!";
       showToast(`🌐 Đã mở phòng #${code}!`);
     },
     onConnected: (info) => {
+      document.getElementById("globalSearchBox").classList.add("hidden");
       document.getElementById("roomWaitingBox").classList.add("hidden");
-      showToast(`⚡ Đã kết nối với ${info.opponent.name}!`);
+      const oppFlag = window.CaroState.getCountryMeta(info.opponent.country).flag;
+      showToast(`⚡ Đã ghép trận với ${oppFlag} ${info.opponent.name}!`);
       startMatch("online", { blockTwoEnds: info.blockTwoEnds, boardSize: info.boardSize || 24 });
     },
     onRemoteMove: (x, y) => { commitMove(x, y, true); },
@@ -917,9 +1021,22 @@
       startMatch("online", { blockTwoEnds });
     },
     onDisconnected: () => { showToast("⚠️ Đối thủ đã rời phòng Online."); },
-    onError: (msg) => { showToast("❌ " + msg); }
+    onError: (msg) => {
+      document.getElementById("globalSearchBox").classList.add("hidden");
+      showToast("❌ " + msg);
+    }
   };
 
+  document.getElementById("btnGlobalQuickMatch").addEventListener("click", () => {
+    syncOnlineProfile();
+    document.getElementById("roomWaitingBox").classList.add("hidden");
+    window.CaroOnline.quickMatchGlobal(window.CaroState.data.playerProfile, window.CaroState.data.settings.blockTwoEnds, window.CaroState.data.settings.boardSize || 24, onlineCallbacks);
+  });
+  document.getElementById("btnCancelGlobalMatch").addEventListener("click", () => {
+    window.CaroOnline.cleanup();
+    document.getElementById("globalSearchBox").classList.add("hidden");
+    showToast("Đã hủy tìm trận toàn cầu.");
+  });
   document.getElementById("btnCreateOnlineRoom").addEventListener("click", () => {
     syncOnlineProfile();
     window.CaroOnline.createRoom(window.CaroState.data.playerProfile, window.CaroState.data.settings.blockTwoEnds, window.CaroState.data.settings.boardSize || 24, onlineCallbacks);
@@ -936,9 +1053,13 @@
     showToast(`📋 Đã copy mã phòng: ${code}`);
   });
   document.getElementById("btnCopyInviteLink").addEventListener("click", () => {
-    const url = `${location.origin}${location.pathname}?join=${window.CaroOnline.roomCode}`;
-    if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
-    showToast("🔗 Đã copy link mời bạn bè!");
+    const url = `https://tiktokntdn-cell.github.io/caro-master/?join=${window.CaroOnline.roomCode}`;
+    if (navigator.share) {
+      navigator.share({ title: "CARO MASTER Online", text: `Vào đấu Caro với mình! Mã phòng: ${window.CaroOnline.roomCode}`, url }).catch(() => {});
+    } else {
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      showToast("🔗 Đã copy link mời toàn cầu!");
+    }
   });
 
   // Result modal actions
@@ -1078,13 +1199,21 @@
     const mO3 = await askAI(bO3, tn, 2, 3, false);
     ok((mO3.x === 10 || mO3.x === 14) && mO3.y === 12, `AI Cực Khó (24x24) chặn 3 thoáng chính xác (${mO3.x},${mO3.y})`);
 
+    // Test 5: Auto-expand board when playing near edge (24x24 -> 30x30)
+    const savedN = N, savedBoard = board, savedMode = mode;
+    mode = "ai"; N = 24; board = new Uint8Array(24 * 24); board[12 * 24 + 12] = 1;
+    const didExpand = expandBoardIfNearEdge(1, 12);
+    ok(didExpand && N === 30 && board[15 * 30 + 15] === 1, "Tự mở rộng bàn cờ khi đánh sát mép (24x24 -> 30x30 giữ nguyên quân)");
+    mode = savedMode; N = savedN; board = savedBoard;
+    if (currentScreen === "gameplay") resizeBoardCanvas(false);
+
     document.getElementById("qaLog").textContent = log.join("\n");
   });
 
-  // Auto-join from URL invite link (?join=123456)
+  // Auto-join from URL invite link (?join=XXXX)
   const params = new URLSearchParams(location.search);
   const joinParam = params.get("join");
-  if (joinParam && /^\d{6}$/.test(joinParam)) {
+  if (joinParam && /^\d{4,6}$/.test(joinParam)) {
     navigateTo("online");
     document.getElementById("joinCodeInput").value = joinParam;
   }

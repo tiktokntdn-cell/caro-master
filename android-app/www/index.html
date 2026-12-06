@@ -141,36 +141,43 @@
           <section id="screen-online" class="screen">
             <header class="sub-header">
               <button class="icon-btn" id="btnOnlineBack" data-nav="menu">←</button>
-              <h2 id="lblOnlineTitle">ĐẤU ONLINE 2 NGƯỜI</h2>
+              <h2 id="lblOnlineTitle">ĐẤU ONLINE TOÀN CẦU</h2>
               <span class="spacer"></span>
             </header>
             <div class="scroll-list">
               <div class="setup-card online-card">
-                <div class="online-badge">⚡ WebRTC P2P • Chơi trực tiếp không cần đăng nhập</div>
-                <p class="small-note" id="lblOnlineSub">Tạo phòng gửi mã 6 số cho bạn bè (Zalo/Messenger) đấu trực tiếp &amp; chọc ghẹo bằng giọng nói!</p>
+                <div class="online-badge">🌍 Không phân biệt quốc gia • Chỉ cần có mạng là đấu ngay!</div>
+                <p class="small-note" id="lblOnlineSub">Ghép ngẫu nhiên 1 chạm với người chơi khắp thế giới, hoặc tạo phòng mã 4 số cực gọn mời bạn bè!</p>
 
                 <div class="lb-profile-bar" style="padding:0;margin-bottom:10px;">
                   <input type="text" id="onlineMyName" class="loc-input lb-name-in" maxlength="16" placeholder="Tên của bạn..." />
                   <select id="onlineMyCountry" class="lb-country-sel"></select>
                 </div>
 
-                <button class="btn-primary-glow" id="btnCreateOnlineRoom">⚡ Tạo Phòng Mới (Mã 6 số)</button>
+                <button class="btn-primary-glow btn-global-match" id="btnGlobalQuickMatch">🌍 GHÉP TRẬN TOÀN CẦU (1 CHẠM)</button>
+                <div id="globalSearchBox" class="room-wait-box hidden" style="margin-bottom:8px;">
+                  <div class="room-code-label">🌍 ĐANG TÌM ĐỐI THỦ TOÀN CẦU</div>
+                  <p class="small-note" id="globalSearchStatus" style="margin:6px 0 8px;">Đang kết nối sảnh ghép trận...</p>
+                  <button class="btn-danger-ghost" id="btnCancelGlobalMatch">Hủy tìm trận</button>
+                </div>
+
+                <button class="btn-online-cta" id="btnCreateOnlineRoom" style="margin-bottom:0;">⚡ Tạo Phòng Riêng (Mã 4 số)</button>
 
                 <div id="roomWaitingBox" class="room-wait-box hidden">
-                  <div class="room-code-label">MÃ PHÒNG CỦA BẠN</div>
-                  <div class="room-code-big" id="roomCodeDisplay">------</div>
-                  <p class="small-note" id="roomWaitStatus">Đang chờ bạn bè nhập mã vào phòng...</p>
+                  <div class="room-code-label">MÃ PHÒNG CỦA BẠN (TOÀN CẦU)</div>
+                  <div class="room-code-big" id="roomCodeDisplay">----</div>
+                  <p class="small-note" id="roomWaitStatus">Gửi mã 4 số hoặc link mời cho bạn bè ở bất kỳ nước nào!</p>
                   <div class="pill-pair">
                     <button class="seg-pill active" id="btnCopyRoomCode">📋 Copy Mã</button>
-                    <button class="seg-pill" id="btnCopyInviteLink">🔗 Copy Link Mời</button>
+                    <button class="seg-pill" id="btnCopyInviteLink">🔗 Chia sẻ Link</button>
                   </div>
                 </div>
               </div>
 
               <div class="setup-card">
-                <label class="setup-label">Hoặc nhập mã phòng bạn bè gửi:</label>
+                <label class="setup-label">Hoặc nhập mã phòng 4 số bạn bè gửi:</label>
                 <div class="loc-search-row" style="margin-bottom:0;">
-                  <input type="text" id="joinCodeInput" class="loc-input" maxlength="6" inputmode="numeric" placeholder="Nhập mã 6 số..." />
+                  <input type="text" id="joinCodeInput" class="loc-input" maxlength="6" inputmode="numeric" placeholder="Nhập mã 4 số (vd: 4829)..." />
                   <button class="loc-search-btn" id="btnJoinOnlineRoom">🚀 Vào</button>
                 </div>
               </div>
