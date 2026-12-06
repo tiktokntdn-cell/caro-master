@@ -369,10 +369,11 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
   if (cands[0].atk >= 850000) return { x: cands[0].x, y: cands[0].y, reason: "fork_win" };
 
   const start = performance.now();
-  if (difficulty >= 3) {
-    const vcfMove = solveVCF(board, aiPlayer, blockTwoEnds, difficulty === 4 ? 12 : 6, start + (difficulty === 4 ? 320 : 120));
+  // 4 Levels: 0=Easy, 1=Medium, 2=Hard (VCF d6 + Alpha-Beta d4), 3=IMPOSSIBLE (VCF d12 + Opp VCF Block + Alpha-Beta d6)
+  if (difficulty >= 2) {
+    const vcfMove = solveVCF(board, aiPlayer, blockTwoEnds, difficulty === 3 ? 12 : 6, start + (difficulty === 3 ? 320 : 120));
     if (vcfMove !== -1) return { x: vcfMove % N, y: (vcfMove / N) | 0, reason: "vcf_checkmate" };
-    if (difficulty === 4) {
+    if (difficulty === 3) {
       const oppVcf = solveVCF(board, opp, blockTwoEnds, 8, start + 520);
       if (oppVcf !== -1) return { x: oppVcf % N, y: (oppVcf / N) | 0, reason: "vcf_block" };
     }
@@ -390,8 +391,8 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
     }
   }
 
-  const maxDepth = difficulty === 4 ? 6 : (difficulty === 3 ? 4 : 2);
-  const timeBudget = difficulty === 4 ? 1200 : (difficulty === 3 ? 520 : 200);
+  const maxDepth = difficulty === 3 ? 6 : 4;
+  const timeBudget = difficulty === 3 ? 1200 : 480;
   const deadline = performance.now() + timeBudget;
 
   let bestIdx = cands[0].i;

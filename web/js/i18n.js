@@ -3,8 +3,8 @@ window.CaroI18n = (function () {
   const DICT = {
     vi: {
       langLabel: "🇻🇳 VI",
-      heroSub: "CỜ CARO THẦN ĐẠO • AI CỰC KHÓ & ONLINE",
-      btnPlayAi: "🔥 ĐẤU VỚI AI (CỰC KHÓ)",
+      heroSub: "CỜ CARO THẦN ĐẠO • 4 CẤP ĐỘ AI & ONLINE",
+      btnPlayAi: "🔥 ĐẤU VỚI AI (4 CẤP ĐỘ)",
       btnPlayOnline: "🌐 ĐẤU ONLINE 2 NGƯỜI",
       btnPlayLocal: "👥 2 Người Chung Máy",
       btnPuzzles: "🧩 Thế Cờ Tàn Cuộc",
@@ -12,12 +12,11 @@ window.CaroI18n = (function () {
       btnThemes: "🎨 Bàn Cờ",
       btnSettings: "⚙️ Cài Đặt",
       aiSetupTitle: "ĐẤU VỚI AI",
-      diffNames: ["Dễ (Tập Sự)", "Trung Bình (Tân Thủ)", "Khó (Cao Thủ)", "Rất Khó (Đại Kiện Tướng)", "🔥 CỰC KHÓ (Thần Cờ)"],
+      diffNames: ["Dễ (Tập Sự)", "Trung Bình (Tân Thủ)", "Khó (Cao Thủ)", "🔥 CỰC KHÓ (Thần Cờ)"],
       diffDescs: [
-        "Nhẹ nhàng làm quen luật cờ caro.",
-        "Biết chặn 3 thoáng, tạo hàng tấn công cơ bản.",
-        "Nhìn trước 3-4 nước, biết giăng bẫy nước đôi 3-3.",
-        "Alpha-Beta sâu + VCF tìm chuỗi 4 liên hoàn.",
+        "Nhẹ nhàng làm quen luật cờ caro, AI đánh thư giãn.",
+        "Biết chặn 3 thoáng, chặn 4 và chủ động kéo hàng tấn công.",
+        "Cao Thủ: Alpha-Beta sâu 4 nước + VCF tìm chuỗi 4 liên hoàn & bẫy nước đôi 3-3 / 4-3.",
         "AI THẦN CỜ (Web Worker): Sách khai cuộc + VCF sâu 12 nước + Alpha-Beta 6 lớp • TẮT Đi lại • 20s/nước!"
       ],
       ruleLabel: "Luật chơi:",
@@ -63,8 +62,8 @@ window.CaroI18n = (function () {
     },
     en: {
       langLabel: "🇬🇧 EN",
-      heroSub: "GRANDMASTER GOMOKU • IMPOSSIBLE AI & ONLINE",
-      btnPlayAi: "🔥 PLAY VS AI (IMPOSSIBLE)",
+      heroSub: "GRANDMASTER GOMOKU • 4 AI LEVELS & ONLINE",
+      btnPlayAi: "🔥 PLAY VS AI (4 LEVELS)",
       btnPlayOnline: "🌐 ONLINE MULTIPLAYER",
       btnPlayLocal: "👥 2P Pass & Play",
       btnPuzzles: "🧩 Caro Puzzles",
@@ -72,12 +71,11 @@ window.CaroI18n = (function () {
       btnThemes: "🎨 Boards",
       btnSettings: "⚙️ Settings",
       aiSetupTitle: "PLAY VS AI",
-      diffNames: ["Easy (Novice)", "Medium (Apprentice)", "Hard (Expert)", "Master (VCF)", "🔥 IMPOSSIBLE (Caro God)"],
+      diffNames: ["Easy (Novice)", "Medium (Apprentice)", "Hard (Expert VCF)", "🔥 IMPOSSIBLE (Caro God)"],
       diffDescs: [
         "Relaxed AI to learn basic 5-in-a-row tactics.",
         "Blocks open-3s and builds clean attacks.",
-        "Looks 3-4 plies ahead, spots 3-3 double threats.",
-        "Deep Alpha-Beta + VCF continuous-four solver.",
+        "Expert AI: 4-ply Alpha-Beta + VCF continuous-four solver & 4-3 forks.",
         "GRANDMASTER AI (Web Worker): Opening Book + 12-ply VCF + 6-ply Alpha-Beta • NO Undo • 20s/turn!"
       ],
       ruleLabel: "Rule Set:",

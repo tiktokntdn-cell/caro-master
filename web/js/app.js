@@ -5,7 +5,7 @@
 
   let currentScreen = "menu";
   let mode = "ai"; // "ai" | "local" | "online" | "puzzle"
-  let aiDifficulty = 4; // Default: CỰC KHÓ (Thần Cờ)
+  let aiDifficulty = 3; // 4 Levels: 0=Dễ, 1=Trung Bình, 2=Khó, 3=🔥 CỰC KHÓ (Thần Cờ)
   let humanSide = 1; // 1 = X, 2 = O
   let blockTwoEnds = true;
   let board = new Uint8Array(N * N);
@@ -373,7 +373,7 @@
     if (gameOver) return;
     aiThinking = true;
     updateGameplayHud();
-    const diff = mode === "puzzle" ? 3 : aiDifficulty;
+    const diff = mode === "puzzle" ? 2 : aiDifficulty;
     const minDelay = mode === "puzzle" ? 240 : 280;
     const tStart = performance.now();
     const move = await askAI(board, N, currentTurn, diff, blockTwoEnds);
@@ -446,7 +446,7 @@
         window.CaroFireworks.launch(
           isEn ? "🎆 VICTORY! 🎆" : "🎆 CHIẾN THẮNG! 🎆",
           `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`,
-          aiDifficulty === 4
+          aiDifficulty === 3
         );
       }
       showResultModal("win", `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
@@ -496,10 +496,14 @@
     if (mode === "ai") {
       aiDifficulty = opts.difficulty !== undefined ? opts.difficulty : window.CaroState.data.settings.aiDifficulty;
       humanSide = opts.humanSide || 1;
-      const aiLabel = aiDifficulty === 4 ? (isEn ? "Caro God" : "Thần Cờ") : `AI Lv.${aiDifficulty + 1}`;
+      const labelsVi = ["AI Dễ", "AI Trung Bình", "AI Khó", "Thần Cờ"];
+      const labelsEn = ["Easy AI", "Medium AI", "Hard AI", "Caro God"];
+      const aiLabel = isEn ? labelsEn[aiDifficulty] : labelsVi[aiDifficulty];
       document.getElementById("lblPlayerXName").textContent = humanSide === 1 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
       document.getElementById("lblPlayerOName").textContent = humanSide === 2 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
-      document.getElementById("lblModeBadge").textContent = aiDifficulty === 4 ? (isEn ? "IMPOSSIBLE" : "CỰC KHÓ") : `AI LV.${aiDifficulty + 1}`;
+      const badgesVi = ["DỄ", "TRUNG BÌNH", "KHÓ", "CỰC KHÓ"];
+      const badgesEn = ["EASY", "MEDIUM", "HARD", "IMPOSSIBLE"];
+      document.getElementById("lblModeBadge").textContent = isEn ? badgesEn[aiDifficulty] : badgesVi[aiDifficulty];
     } else if (mode === "local") {
       document.getElementById("lblPlayerXName").textContent = isEn ? "Player 1" : "Người 1";
       document.getElementById("lblPlayerOName").textContent = isEn ? "Player 2" : "Người 2";
@@ -556,16 +560,16 @@
 
     document.getElementById("hudRuleChip").textContent = `${N}×${N} • ` + (blockTwoEnds ? window.CaroI18n.t("ruleVN") : window.CaroI18n.t("ruleIntl"));
 
-    // Disable Undo on CỰC KHÓ (aiDifficulty === 4) and Online!
+    // Disable Undo & Hint on CỰC KHÓ (aiDifficulty === 3) and Online!
     const undoBtn = document.getElementById("btnUndo");
-    const allowUndo = !gameOver && !aiThinking && moveHistory.length > 0 && mode !== "online" && !(mode === "ai" && aiDifficulty === 4);
+    const allowUndo = !gameOver && !aiThinking && moveHistory.length > 0 && mode !== "online" && !(mode === "ai" && aiDifficulty === 3);
     undoBtn.disabled = !allowUndo;
 
     const hintBtn = document.getElementById("btnHint");
-    hintBtn.disabled = gameOver || aiThinking || mode === "online" || (mode === "ai" && aiDifficulty === 4);
+    hintBtn.disabled = gameOver || aiThinking || mode === "online" || (mode === "ai" && aiDifficulty === 3);
 
     // Timer visibility
-    const timed = (mode === "ai" && aiDifficulty === 4) || mode === "online";
+    const timed = (mode === "ai" && aiDifficulty === 3) || mode === "online";
     const tEl = document.getElementById("lblTurnTimer");
     tEl.textContent = timed ? `${Math.ceil(turnTimeLeft)}s` : "∞";
     tEl.classList.toggle("urgent", timed && turnTimeLeft <= 5.5);
@@ -605,7 +609,7 @@
 
   document.getElementById("btnUndo").addEventListener("click", () => {
     if (gameOver || aiThinking || moveHistory.length === 0) return;
-    if (mode === "online" || (mode === "ai" && aiDifficulty === 4)) return;
+    if (mode === "online" || (mode === "ai" && aiDifficulty === 3)) return;
     const steps = (mode === "ai" && moveHistory.length >= 2) ? 2 : 1;
     for (let i = 0; i < steps; i++) {
       const m = moveHistory.pop();
@@ -1024,7 +1028,7 @@
     const hidden = document.getElementById("devInspector").classList.toggle("hidden");
     document.getElementById("btnToggleDevPanel").textContent = hidden ? "🛠️ Hiện bảng Test PC" : "🛠️ Ẩn bảng Test PC";
   });
-  document.getElementById("devQuickImpossible").addEventListener("click", () => startMatch("ai", { difficulty: 4, humanSide: 1 }));
+  document.getElementById("devQuickImpossible").addEventListener("click", () => startMatch("ai", { difficulty: 3, humanSide: 1 }));
   document.getElementById("devTestWinFw").addEventListener("click", () => window.CaroFireworks.launch("🎆 LÊN HẠNG THẦN CỜ! 🎆", "+320 Elo • +250 🪙", false));
   document.getElementById("devTestTop1Fw").addEventListener("click", () => { window.CaroFireworks.launch("👑 KỶ LỤC #1 THẾ GIỚI! 🎆", "Vô địch Bảng Xếp Hạng Toàn Cầu!", true); window.CaroVoice.speak("win"); });
   document.getElementById("devVoiceThreat").addEventListener("click", () => window.CaroVoice.speak("threat"));
@@ -1052,7 +1056,7 @@
     const bBlk = new Uint8Array(tn * tn);
     bBlk[12 * tn + 10] = 1; bBlk[12 * tn + 11] = 1; bBlk[12 * tn + 12] = 1; bBlk[12 * tn + 13] = 1;
     bBlk[11 * tn + 10] = 2; bBlk[11 * tn + 11] = 2;
-    const mBlk = await askAI(bBlk, tn, 2, 4, true);
+    const mBlk = await askAI(bBlk, tn, 2, 3, true);
     ok((mBlk.x === 9 || mBlk.x === 14) && mBlk.y === 12, `AI Cực Khó (24x24) chặn nước 4 tức thì (${mBlk.x},${mBlk.y})`);
 
     // Test 3: AI Cực Khó MUST spot forced 4-4 double-four winning fork on 24x24!
@@ -1060,14 +1064,14 @@
     bFork[12*tn+10]=2; bFork[12*tn+11]=2; bFork[12*tn+13]=2;
     bFork[10*tn+12]=2; bFork[11*tn+12]=2; bFork[13*tn+12]=2;
     bFork[9*tn+9]=1; bFork[9*tn+10]=1; bFork[9*tn+11]=1;
-    const mFork = await askAI(bFork, tn, 2, 4, false);
+    const mFork = await askAI(bFork, tn, 2, 3, false);
     ok(mFork.x === 12 && mFork.y === 12, `AI Cực Khó (24x24) đánh trúng giao điểm 4-4 chiếu bí (${mFork.x},${mFork.y}, ${mFork.reason})`);
 
     // Test 4: AI Cực Khó blocks player's open 3 before it becomes open 4!
     const bO3 = new Uint8Array(tn * tn);
     bO3[12*tn+11]=1; bO3[12*tn+12]=1; bO3[12*tn+13]=1;
     bO3[11*tn+11]=2; bO3[13*tn+13]=2;
-    const mO3 = await askAI(bO3, tn, 2, 4, false);
+    const mO3 = await askAI(bO3, tn, 2, 3, false);
     ok((mO3.x === 10 || mO3.x === 14) && mO3.y === 12, `AI Cực Khó (24x24) chặn 3 thoáng chính xác (${mO3.x},${mO3.y})`);
 
     document.getElementById("qaLog").textContent = log.join("\n");
@@ -1090,7 +1094,7 @@
     window.CaroFireworks.render(dt);
 
     if (currentScreen === "gameplay" && !gameOver && !aiThinking) {
-      const timed = (mode === "ai" && aiDifficulty === 4) || mode === "online";
+      const timed = (mode === "ai" && aiDifficulty === 3) || mode === "online";
       if (timed) {
         const isMyTurn = (mode === "ai" && currentTurn === humanSide) || (mode === "online" && currentTurn === window.CaroOnline.mySide);
         if (isMyTurn) {

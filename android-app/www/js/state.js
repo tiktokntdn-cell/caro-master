@@ -74,7 +74,7 @@ window.CaroState = (function () {
         music: true,
         weather: true,
         voiceTaunt: true,
-        aiDifficulty: 4, // Default directly to CỰC KHÓ (Thần Cờ) so user can test immediately!
+        aiDifficulty: 3, // 4 levels: 0=Dễ, 1=Trung Bình, 2=Khó, 3=🔥 CỰC KHÓ (Thần Cờ)
         activeTheme: "notebook"
       },
       lastWeather: null,
@@ -91,6 +91,7 @@ window.CaroState = (function () {
         const parsed = JSON.parse(raw);
         data = Object.assign(defaultData(), parsed);
         data.settings = Object.assign(defaultData().settings, parsed.settings || {});
+        if (data.settings.aiDifficulty > 3) data.settings.aiDifficulty = 3;
         data.playerProfile = Object.assign(defaultData().playerProfile, parsed.playerProfile || {});
       }
     } catch (e) { data = defaultData(); }
@@ -150,15 +151,15 @@ window.CaroState = (function () {
         eloDelta = 120;
         coinsEarned = 80;
       } else {
-        const diffRewards = [35, 65, 110, 180, 320];
-        const coinRewards = [25, 45, 70, 120, 250];
+        const diffRewards = [40, 80, 150, 320];
+        const coinRewards = [30, 55, 100, 250];
         eloDelta = diffRewards[aiDiff] || 80;
         coinsEarned = coinRewards[aiDiff] || 40;
-        if (aiDiff === 4) data.impossibleWins++;
+        if (aiDiff === 3) data.impossibleWins++;
       }
     } else if (outcome === "lose") {
       data.losses++;
-      eloDelta = isOnline ? -35 : -(aiDiff >= 4 ? 15 : 25);
+      eloDelta = isOnline ? -35 : -(aiDiff >= 3 ? 15 : 25);
       coinsEarned = 10;
     } else {
       data.draws++;
