@@ -29,7 +29,7 @@
 
   function initWorker() {
     if (aiWorker) aiWorker.terminate();
-    aiWorker = new Worker("js/aiWorker.js?v=20");
+    aiWorker = new Worker("js/aiWorker.js?v=30");
     aiWorker.onmessage = function (e) {
       const { id, move } = e.data;
       if (id === aiReqId && pendingAiResolve) {
@@ -1303,7 +1303,41 @@
     bVcf[5*tn+5]=1; bVcf[5*tn+6]=1; bVcf[5*tn+7]=1;
     const mVcf = await askAI(bVcf, tn, 2, 3, false);
     ok(((mVcf.x === 10 && mVcf.y === 13) || (mVcf.x === 11 && mVcf.y === 13)) && mVcf.reason === "vcf_checkmate",
-       `AI v2.0 chiếu bí VCF liên hoàn 2 bước (${mVcf.x},${mVcf.y}, ${mVcf.reason})`);
+       `AI v3.0 chiếu bí VCF liên hoàn 2 bước (${mVcf.x},${mVcf.y}, ${mVcf.reason})`);
+
+    // Test 10: Asymmetric Open-3 -> 4-3 Trap Defense!
+    // Human X has Open-3 (10,12)-(12,12) PLUS vertical Live-2 (13,10),(13,11) aiming at (13,12).
+    // Blocking left end (9,12) LOSES IMMEDIATELY to X(13,12) 4-3 fork! AI v3.0 MUST block right end (13,12)!
+    const bTrap = new Uint8Array(tn * tn);
+    bTrap[12*tn+10]=1; bTrap[12*tn+11]=1; bTrap[12*tn+12]=1; // Open-3
+    bTrap[10*tn+13]=1; bTrap[11*tn+13]=1; // Hidden vertical Live-2 aiming at (13,12)
+    bTrap[15*tn+15]=2; bTrap[15*tn+16]=2;
+    const mTrap = await askAI(bTrap, tn, 2, 3, true);
+    ok(mTrap.x === 13 && mTrap.y === 12,
+       `AI v3.0 bắt bài bẫy 3 thoáng -> 4-3, chặn ĐÚNG đầu nguy hiểm (${mTrap.x},${mTrap.y}, ${mTrap.reason})`);
+
+    // Test 11: Proactive 2-Step VCT Trap Defender (Human has Cross-2 setup threatening Open-3 -> 3-3 next turn!)
+    const bVctDef = new Uint8Array(tn * tn);
+    // Human X has (10,12),(11,12) AND (13,10),(13,11) AND (12,14),(12,15): if X plays (12,12) it creates Open-3 + aims at (13,12) 4-3!
+    bVctDef[12*tn+10]=1; bVctDef[12*tn+11]=1;
+    bVctDef[10*tn+13]=1; bVctDef[11*tn+13]=1;
+    bVctDef[14*tn+12]=1; bVctDef[15*tn+12]=1;
+    bVctDef[8*tn+8]=2; bVctDef[8*tn+9]=2;
+    const mVctDef = await askAI(bVctDef, tn, 2, 3, false);
+    ok((mVctDef.x === 12 && mVctDef.y === 12) || (mVctDef.x === 13 && mVctDef.y === 12) || (mVctDef.x === 12 && mVctDef.y === 13),
+       `AI v3.0 phá bẫy VCT 2 bước từ trong trứng (${mVctDef.x},${mVctDef.y}, ${mVctDef.reason})`);
+
+    // Test 12: Anti-"Lối Mòn" Dynamic Opening Variety (no rigid single script!)
+    const bOpen = new Uint8Array(tn * tn);
+    bOpen[12*tn+12] = 1;
+    const seenOpenings = new Set();
+    let allAdjacent = true;
+    for (let k = 0; k < 10; k++) {
+      const mo = await askAI(bOpen, tn, 2, 3, true);
+      if (Math.abs(mo.x - 12) > 1 || Math.abs(mo.y - 12) > 1 || (mo.x === 12 && mo.y === 12)) allAdjacent = false;
+      seenOpenings.add(`${mo.x},${mo.y}`);
+    }
+    ok(allAdjacent && seenOpenings.size >= 2, `AI v3.0 chống lối mòn: đa dạng ${seenOpenings.size} biến khai cuộc chuẩn Renju`);
 
     document.getElementById("qaLog").textContent = log.join("\n");
   });

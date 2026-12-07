@@ -24,12 +24,12 @@ window.CaroI18n = (function () {
       d0Title: "🌱 1. Dễ", d0Sub: "Tập Sự",
       d1Title: "⭐ 2. Trung Bình", d1Sub: "Tân Thủ",
       d2Title: "⚔️ 3. Khó", d2Sub: "Cao Thủ (VCF)",
-      d3Title: "🔥 4. CỰC KHÓ", d3Sub: "THẦN CỜ v2.0 (VCF 16 lớp)",
+      d3Title: "🔥 4. CỰC KHÓ", d3Sub: "THẦN CỜ v3.0 (VCT + VCF 20 lớp)",
       diffDescs: [
         "Nhẹ nhàng làm quen luật cờ caro, AI đánh thư giãn.",
         "Biết chặn 3 thoáng, chặn 4 và chủ động kéo hàng tấn công.",
         "Cao Thủ: Alpha-Beta sâu 4 nước + VCF tìm chuỗi 4 liên hoàn & bẫy nước đôi 3-3 / 4-3.",
-        "AI THẦN CỜ v2.0: VCF 16 nước + Sniper bóp bẫy 3-3/4-3 + Chặn 3 đứt quãng + Alpha-Beta 6 lớp • TẮT Đi lại • 20s/nước!"
+        "AI THẦN CỜ v3.0 BẤT BẠI: VCT phòng thủ & tấn công + VCF 20 lớp + Chống lối mòn + Alpha-Beta PVS 8 lớp • TẮT Đi lại • 20s/nước!"
       ],
       lblBoardSize: "Kích thước bàn cờ (tự mở rộng tới 40×40):",
       sz20: "20×20", sz24: "24×24 (Chuẩn rộng)", sz30: "30×30 (Siêu rộng)",
@@ -143,12 +143,12 @@ window.CaroI18n = (function () {
       d0Title: "🌱 1. Easy", d0Sub: "Novice",
       d1Title: "⭐ 2. Medium", d1Sub: "Apprentice",
       d2Title: "⚔️ 3. Hard", d2Sub: "Expert (VCF)",
-      d3Title: "🔥 4. IMPOSSIBLE", d3Sub: "CARO GOD v2.0 (16-ply VCF)",
+      d3Title: "🔥 4. IMPOSSIBLE", d3Sub: "CARO GOD v3.0 (VCT + 20-ply VCF)",
       diffDescs: [
         "Relaxed AI to learn basic 5-in-a-row tactics.",
         "Blocks open-3s and builds clean attacks.",
         "Expert AI: 4-ply Alpha-Beta + VCF continuous-four solver & 4-3 forks.",
-        "GRANDMASTER AI v2.0: 16-ply VCF + 3-3/4-3 Sniper + Broken-3 Defense + 6-ply Alpha-Beta • NO Undo • 20s/turn!"
+        "GRANDMASTER AI v3.0: Full VCT Attack/Defense + 20-ply VCF + Anti-Pattern Opening + 8-ply PVS Alpha-Beta • NO Undo • 20s/turn!"
       ],
       lblBoardSize: "Board Size (Auto-expands up to 40×40):",
       sz20: "20×20", sz24: "24×24 (Wide)", sz30: "30×30 (Ultra Wide)",
