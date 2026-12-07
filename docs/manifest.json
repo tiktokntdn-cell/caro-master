@@ -1,0 +1,12 @@
+{
+  "name": "CARO MASTER — Cờ Caro Thần Đạo",
+  "short_name": "Caro Master",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070b1a",
+  "theme_color": "#0b1126",
+  "icons": [
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
