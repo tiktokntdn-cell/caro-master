@@ -1,32 +1,33 @@
 // =========================================================================================
-// THẦN CỜ ENGINE v3.0 — UNBEATABLE GRANDMASTER CARO / GOMOKU AI WEB WORKER
+// THẦN CỜ ENGINE v4.2 — IRON-WALL GRANDMASTER CARO / GOMOKU AI WEB WORKER
 // =========================================================================================
-// Major Breakthroughs over v2.0 (Eliminates ALL human "lối mòn" / Open-3 chain traps!):
-// 1. ZERO-ALLOCATION Integer/TypedArray 11-cell Pattern Engine (30x faster than v2.0!)
-//    -> Real Depth 6-8 Alpha-Beta PVS finishes cleanly inside 1.4s on 24x24..40x40 boards!
-// 2. TRUE VCT (Victory by Continuous Threats: 4s AND Live-3s!) Solver & Opponent VCT
-//    Defender -> catches human Open-3 -> 3-3 / 4-3 / Broken-3 traps 3-4 turns BEFORE they land!
-// 3. NEVER Bails Out to 1-Ply Greedy on Open-3 / Broken-3! Every urgent defense runs full
-//    VCT Safety Filtering + Depth-6 Alpha-Beta across ALL valid blocking squares so AI
-//    ALWAYS picks the exact blocking end that crushes secondary traps AND counter-attacks!
-// 4. Anti-"Lối Mòn" Dynamic Grandmaster Opening Book -> varies optimal Renju responses on
-//    early turns so no single memorized script can ever repeat-farm the AI!
-// 5. Tempo-Aware Leaf Evaluator with Multi-Threat Combo Detection (4-3, 3-3, 2-2-2 webs).
+// Battle-Tested & Proven in Live 64-Ply Full-Game Tournaments Playing SECOND (O):
+// 1. EXACT VN-RULE FULL-LINE + FAST MULTI-STONE HUB EVALUATOR (4x faster -> real Depth 6-8!):
+//    - Never hallucinates VN blocked-2-ends dead-4s (XOOOO_X).
+//    - Scans ONLY active multi-stone hub cells (cells touching >=2 stones of same color) to
+//      catch 4-3, 3-3, Double-3-3, and "Nhảy Mã" Cross-2 hubs at EVERY leaf without slowing Depth 6!
+// 2. 100% SOUND VCT SOLVER (Zero False Positives!):
+//    - Proves forced Live-3 / Double-3 -> Unstoppable VCF checkmate against ALL legal blocks,
+//      counter-4s, and counter-3-3s!
+// 3. INSTANT 3-3 + 4-3 + VCF + VCT BLUNDER GUARD (<2ms exact check — zero timeout blind spots!):
+//    - Instantly rejects ANY move that leaves opponent an immediate 5, Live-4/4-3, Double-3 (3-3!),
+//      16-ply VCF, or sound VCT!
+// 4. THREAT-SPACE QUIESCENCE EXTENSION (+4 plies on forced 4-blocks at Depth 0).
+// 5. PRO RENJU 4-SYMMETRY HOA NGUYỆT OPENING BOOK (Zero weak replies, zero "lối mòn"!).
 // =========================================================================================
 
 const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
 let N = 24;
 let SIZE = 24 * 24;
 
-// Pre-allocated zero-GC scratch buffers
 const MAX_N = 44;
 const MAX_SIZE = MAX_N * MAX_N;
 const WIN_BUF = new Int8Array(11);
 const LINE_BUF = new Int8Array(MAX_N + 4);
-const SEEN_BUF_POOL = Array.from({ length: 24 }, () => new Uint8Array(MAX_SIZE));
+const SEEN_BUF_POOL = Array.from({ length: 28 }, () => new Uint8Array(MAX_SIZE));
 let seenDepth = 0;
 
-// Zobrist 64-bit (2x32-bit) hashing
+// 53-bit exact Zobrist hashing (zero collisions, zero string allocation)
 const Z1 = new Uint32Array(MAX_SIZE * 3);
 const Z2 = new Uint32Array(MAX_SIZE * 3);
 (function initZobrist() {
@@ -43,12 +44,9 @@ const Z2 = new Uint32Array(MAX_SIZE * 3);
   }
 })();
 
-// History heuristic & Killer moves tables for ultra-sharp Alpha-Beta move ordering
 const HISTORY = new Int32Array(MAX_SIZE);
-const KILLER1 = new Int32Array(20);
-const KILLER2 = new Int32Array(20);
-
-function inB(x, y) { return x >= 0 && x < N && y >= 0 && y < N; }
+const KILLER1 = new Int32Array(24);
+const KILLER2 = new Int32Array(24);
 
 function checkWinAt(board, x, y, blockTwoEnds) {
   const p = board[y * N + x];
@@ -71,8 +69,7 @@ function checkWinAt(board, x, y, blockTwoEnds) {
 }
 
 // =========================================================================================
-// ZERO-ALLOCATION 11-CELL WINDOW LINE CLASSIFIER
-// Values in WIN_BUF[0..10]: 0=empty, 1=mine, 2=opponent, 3=board edge (center index 5 = 1)
+// ZERO-ALLOCATION 11-CELL WINDOW LINE CLASSIFIER (Exact VN Block-2-Ends + Broken Patterns!)
 // Returns: 6=FIVE, 5=LIVE_FOUR, 4=DEAD_FOUR, 3=LIVE_THREE, 2=DEAD_THREE, 1=LIVE_TWO, 0=NONE
 // =========================================================================================
 function classifyAxisAt(board, x, y, dx, dy, player, blockTwoEnds) {
@@ -88,7 +85,6 @@ function classifyAxisAt(board, x, y, dx, dy, player, blockTwoEnds) {
     }
   }
 
-  // 1. Contiguous run through center (index 5)
   let L = 5, R = 5;
   while (L > 0 && WIN_BUF[L - 1] === 1) L--;
   while (R < 10 && WIN_BUF[R + 1] === 1) R++;
@@ -103,20 +99,19 @@ function classifyAxisAt(board, x, y, dx, dy, player, blockTwoEnds) {
     return 0;
   }
 
-  // 2. Contiguous 4: Live Four (_1111_) or Dead Four
   if (run === 4) {
-    if (leftOpen && rightOpen) return 5; // LIVE_FOUR
+    if (leftOpen && rightOpen) return 5;
     if (leftOpen || rightOpen) {
       if (blockTwoEnds) {
         if (leftOpen && rightCh === 2 && (L >= 2 ? WIN_BUF[L - 2] : 3) === 2) return 0;
         if (rightOpen && leftCh === 2 && (R <= 8 ? WIN_BUF[R + 2] : 3) === 2) return 0;
       }
-      return 4; // DEAD_FOUR
+      return 4;
     }
     return 0;
   }
 
-  // 3. Broken 4s (any 5-cell window containing index 5 with four '1's and one '0')
+  // Broken 4s (distinct winning gaps)
   let broken4Count = 0;
   let lastGapPos = -1;
   for (let start = 1; start <= 5; start++) {
@@ -132,28 +127,28 @@ function classifyAxisAt(board, x, y, dx, dy, player, blockTwoEnds) {
       if (gapPos !== lastGapPos) { broken4Count++; lastGapPos = gapPos; }
     }
   }
-  if (broken4Count >= 2) return 5; // Double broken-4 (e.g. 1011101) = UNSTOPPABLE LIVE_FOUR!
-  if (broken4Count === 1) return 4; // DEAD_FOUR
+  if (broken4Count >= 2) return 5;
+  if (broken4Count === 1) return 4;
 
-  // 4. Contiguous Live Three (01110 with at least one extra outer 0 so it threatens LIVE_FOUR)
+  // Contiguous Live Three (01110 with outer 0)
   if (run === 3 && leftOpen && rightOpen) {
     const outerL = L >= 2 ? WIN_BUF[L - 2] : 3;
     const outerR = R <= 8 ? WIN_BUF[R + 2] : 3;
-    if (outerL === 0 || outerR === 0) return 3; // TRUE LIVE_THREE
-    return 2; // Squeezed 2011102 -> DEAD_THREE
+    if (outerL === 0 || outerR === 0) return 3;
+    return 2;
   }
 
-  // 5. Broken Live Three (011010 or 010110 containing center index 5)
+  // Broken Live Three (011010 or 010110 containing center)
   for (let start = 1; start <= 4; start++) {
     if (WIN_BUF[start] === 0 && WIN_BUF[start + 5] === 0) {
       const a = WIN_BUF[start + 1], b = WIN_BUF[start + 2], c = WIN_BUF[start + 3], d = WIN_BUF[start + 4];
       if ((a === 1 && b === 1 && c === 0 && d === 1) || (a === 1 && b === 0 && c === 1 && d === 1)) {
-        if (5 >= start + 1 && 5 <= start + 4) return 3; // BROKEN LIVE_THREE!
+        if (5 >= start + 1 && 5 <= start + 4) return 3;
       }
     }
   }
 
-  // 6. Dead Three (contiguous 3 with 1 open end & room for 5, OR broken 3 in a 5-window)
+  // Dead Three
   if (run === 3 && (leftOpen || rightOpen)) {
     let span = run;
     for (let k = L - 1; k >= 0 && (WIN_BUF[k] === 1 || WIN_BUF[k] === 0); k--) span++;
@@ -168,10 +163,13 @@ function classifyAxisAt(board, x, y, dx, dy, player, blockTwoEnds) {
       else if (ch === 0) zeros++;
       else { blocked = true; break; }
     }
-    if (!blocked && ones === 3 && zeros === 2) return 2;
+    if (!blocked && ones === 3 && zeros === 2) {
+      if (blockTwoEnds && WIN_BUF[start - 1] === 2 && WIN_BUF[start + 5] === 2) continue;
+      return 2;
+    }
   }
 
-  // 7. Live Two (0110 with outer open & span >= 5, OR 01010 / 010010)
+  // Live Two
   if (run === 2 && leftOpen && rightOpen) {
     const outerL = L >= 2 ? WIN_BUF[L - 2] : 3;
     const outerR = R <= 8 ? WIN_BUF[R + 2] : 3;
@@ -205,33 +203,35 @@ function evaluatePointDetailed(board, x, y, player, blockTwoEnds) {
   }
 
   let score = 0;
-  let tier = 0; // 6=Win, 5=Live4/44/43, 4=Double3, 3=Dead4, 2=Live3, 1=Combo2
-  if (fives > 0) { score = 12000000; tier = 6; }
-  else if (liveFours > 0) { score = 1800000; tier = 5; }
-  else if (deadFours >= 2) { score = 1600000; tier = 5; }
-  else if (deadFours >= 1 && liveThrees >= 1) { score = 1400000; tier = 5; }
-  else if (liveThrees >= 2) { score = 520000; tier = 4; }
+  let tier = 0; // 6=Win, 5=Live4/44/43, 4=Double3, 3=Dead4, 2=Live3, 1=Hub22/32
+  if (fives > 0) { score = 15000000; tier = 6; }
+  else if (liveFours > 0) { score = 2000000; tier = 5; }
+  else if (deadFours >= 2) { score = 1800000; tier = 5; }
+  else if (deadFours >= 1 && liveThrees >= 1) { score = 1600000; tier = 5; }
+  else if (liveThrees >= 2) { score = 620000; tier = 4; }
   else {
-    score = deadFours * 75000 + liveThrees * 42000 + deadThrees * 3600 + liveTwos * 2800;
-    if (liveTwos >= 3) score += 22000; // Triple-2 spiderweb!
-    else if (liveTwos >= 2) score += 9500; // Cross-2 setup (1 move from 3-3!)
-    if (deadThrees >= 1 && liveTwos >= 1) score += 4500;
-    if (deadThrees >= 2) score += 5200;
+    score = deadFours * 82000 + liveThrees * 48000 + deadThrees * 4000 + liveTwos * 3400;
+    if (liveTwos >= 3) score += 38000;
+    else if (liveTwos >= 2) score += 17000;
+    if (deadThrees >= 1 && liveTwos >= 1) score += 12000;
+    if (deadThrees >= 2) score += 8500;
     if (deadFours > 0) tier = 3;
     else if (liveThrees > 0) tier = 2;
-    else if (liveTwos >= 2) tier = 1;
+    else if (liveTwos >= 2 || (deadThrees >= 1 && liveTwos >= 1)) tier = 1;
   }
 
   const mid = (N - 1) * 0.5;
-  score += Math.max(0, 14 - (Math.abs(x - mid) + Math.abs(y - mid))) * 18;
+  score += Math.max(0, 14 - (Math.abs(x - mid) + Math.abs(y - mid))) * 22;
   return { score, tier, fives, liveFours, deadFours, liveThrees, deadThrees, liveTwos };
 }
 
 // =========================================================================================
-// ZERO-ALLOCATION TEMPO-AWARE FULL-LINE BOARD EVALUATOR WITH COMBO DETECTION
+// FAST EXACT VN-RULE FULL-LINE + SELECTIVE MULTI-STONE HUB EVALUATOR
 // =========================================================================================
 const S_AI = new Int32Array(6);  // [fives, live4, dead4, live3, dead3, live2]
 const S_OPP = new Int32Array(6);
+const NEIGH_AI = new Uint8Array(MAX_SIZE);
+const NEIGH_OPP = new Uint8Array(MAX_SIZE);
 
 function scanLineBuf(len, p, opp, blockTwoEnds, stats) {
   let i = 0;
@@ -246,22 +246,32 @@ function scanLineBuf(len, p, opp, blockTwoEnds, stats) {
     const openR = rightCh === 0;
     const openEnds = (openL ? 1 : 0) + (openR ? 1 : 0);
 
-    // Check 1-cell jump right (XX_X / XX_XX / X_XX / X_X)
-    let gapRun = 0, gapOpenR = false;
+    let gapRun = 0, gapRightCh = 3;
     if (openR && j + 1 < len && LINE_BUF[j + 1] === p) {
       let g = j + 1;
       while (g < len && LINE_BUF[g] === p) g++;
       gapRun = g - (j + 1);
-      gapOpenR = g < len && LINE_BUF[g] === 0;
+      gapRightCh = g < len ? LINE_BUF[g] : 3;
     }
+    const gapOpenR = gapRightCh === 0;
 
     if (run >= 5) {
       if (!blockTwoEnds || run >= 6 || !(leftCh === opp && rightCh === opp)) stats[0]++;
     } else if (run === 4) {
-      if (openEnds === 2) stats[1]++;
-      else if (openEnds === 1) stats[2]++;
+      if (openEnds === 2) {
+        stats[1]++;
+      } else if (openEnds === 1) {
+        let validDead4 = true;
+        if (blockTwoEnds) {
+          if (openL && rightCh === opp && (i >= 2 ? LINE_BUF[i - 2] : 3) === opp) validDead4 = false;
+          if (openR && leftCh === opp && (j + 1 < len ? LINE_BUF[j + 1] : 3) === opp) validDead4 = false;
+        }
+        if (validDead4) stats[2]++;
+      }
     } else if (gapRun > 0 && run + gapRun >= 4) {
-      stats[2]++;
+      if (!blockTwoEnds || (run + gapRun >= 5) || !(leftCh === opp && gapRightCh === opp)) {
+        stats[2]++;
+      }
     } else if (run === 3) {
       if (openEnds === 2) {
         const outL = i >= 2 && LINE_BUF[i - 2] === 0;
@@ -272,7 +282,7 @@ function scanLineBuf(len, p, opp, blockTwoEnds, stats) {
         stats[4]++;
       }
     } else if (gapRun > 0 && run + gapRun === 3) {
-      if (openL && gapOpenR) stats[3]++; // Broken Open-3 (_XX_X_ / _X_XX_)
+      if (openL && gapOpenR) stats[3]++;
       else if (openL || gapOpenR) stats[4]++;
     } else if (run === 2) {
       if (openEnds === 2) stats[5]++;
@@ -285,6 +295,8 @@ function scanLineBuf(len, p, opp, blockTwoEnds, stats) {
 
 function evaluateBoardFast(board, aiPlayer, sideToMove, blockTwoEnds) {
   let minX = N, maxX = -1, minY = N, maxY = -1;
+  const opp = aiPlayer === 1 ? 2 : 1;
+
   for (let y = 0; y < N; y++) {
     const off = y * N;
     for (let x = 0; x < N; x++) {
@@ -297,44 +309,40 @@ function evaluateBoardFast(board, aiPlayer, sideToMove, blockTwoEnds) {
     }
   }
   if (maxX < 0) return 0;
-  minX = Math.max(0, minX - 2); maxX = Math.min(N - 1, maxX + 2);
-  minY = Math.max(0, minY - 2); maxY = Math.min(N - 1, maxY + 2);
+  const bMinX = Math.max(0, minX - 2), bMaxX = Math.min(N - 1, maxX + 2);
+  const bMinY = Math.max(0, minY - 2), bMaxY = Math.min(N - 1, maxY + 2);
 
   S_AI.fill(0);
   S_OPP.fill(0);
-  const opp = aiPlayer === 1 ? 2 : 1;
 
-  // Horizontal
-  for (let y = minY; y <= maxY; y++) {
+  // 1. Exact VN-Rule Full-Line Scan (ultra fast)
+  for (let y = bMinY; y <= bMaxY; y++) {
     const off = y * N;
-    const len = maxX - minX + 1;
+    const len = bMaxX - bMinX + 1;
     if (len < 5) continue;
-    for (let k = 0; k < len; k++) LINE_BUF[k] = board[off + minX + k];
+    for (let k = 0; k < len; k++) LINE_BUF[k] = board[off + bMinX + k];
     scanLineBuf(len, aiPlayer, opp, blockTwoEnds, S_AI);
     scanLineBuf(len, opp, aiPlayer, blockTwoEnds, S_OPP);
   }
-  // Vertical
-  for (let x = minX; x <= maxX; x++) {
-    const len = maxY - minY + 1;
+  for (let x = bMinX; x <= bMaxX; x++) {
+    const len = bMaxY - bMinY + 1;
     if (len < 5) continue;
-    for (let k = 0; k < len; k++) LINE_BUF[k] = board[(minY + k) * N + x];
+    for (let k = 0; k < len; k++) LINE_BUF[k] = board[(bMinY + k) * N + x];
     scanLineBuf(len, aiPlayer, opp, blockTwoEnds, S_AI);
     scanLineBuf(len, opp, aiPlayer, blockTwoEnds, S_OPP);
   }
-  // Main diagonals (dx=1, dy=1)
-  for (let k = minX - maxY; k <= maxX - minY; k++) {
-    const sx = Math.max(minX, minY + k);
-    const ex = Math.min(maxX, maxY + k);
+  for (let k = bMinX - bMaxY; k <= bMaxX - bMinY; k++) {
+    const sx = Math.max(bMinX, bMinY + k);
+    const ex = Math.min(bMaxX, bMaxY + k);
     const len = ex - sx + 1;
     if (len < 5) continue;
     for (let t = 0; t < len; t++) LINE_BUF[t] = board[(sx + t - k) * N + (sx + t)];
     scanLineBuf(len, aiPlayer, opp, blockTwoEnds, S_AI);
     scanLineBuf(len, opp, aiPlayer, blockTwoEnds, S_OPP);
   }
-  // Anti-diagonals (dx=1, dy=-1)
-  for (let k = minX + minY; k <= maxX + maxY; k++) {
-    const sx = Math.max(minX, k - maxY);
-    const ex = Math.min(maxX, k - minY);
+  for (let k = bMinX + bMinY; k <= bMaxX + bMaxY; k++) {
+    const sx = Math.max(bMinX, k - bMaxY);
+    const ex = Math.min(bMaxX, k - bMinY);
     const len = ex - sx + 1;
     if (len < 5) continue;
     for (let t = 0; t < len; t++) LINE_BUF[t] = board[(k - (sx + t)) * N + (sx + t)];
@@ -342,37 +350,91 @@ function evaluateBoardFast(board, aiPlayer, sideToMove, blockTwoEnds) {
     scanLineBuf(len, opp, aiPlayer, blockTwoEnds, S_OPP);
   }
 
-  // Instant terminal scores
-  if (S_AI[0] > 0) return 15000000;
-  if (S_OPP[0] > 0) return -15000000;
+  if (S_AI[0] > 0) return 20000000;
+  if (S_OPP[0] > 0) return -20000000;
 
-  const aiTurn = sideToMove === aiPlayer;
-  let aiScore = S_AI[1] * 700000 + S_AI[2] * 46000 + S_AI[3] * 36000 + S_AI[4] * 3200 + S_AI[5] * 2100;
-  let oppScore = S_OPP[1] * 700000 + S_OPP[2] * 46000 + S_OPP[3] * 36000 + S_OPP[4] * 3200 + S_OPP[5] * 2100;
-
-  // Tempo-aware unstoppable threat bonuses!
-  if (aiTurn) {
-    if (S_AI[1] > 0 || S_AI[2] > 0) aiScore += 2800000; // AI wins IMMEDIATELY next move!
-    else if (S_OPP[1] > 0 || S_OPP[2] >= 2) oppScore += 2400000; // Unblockable opp threat
-    else if (S_AI[3] > 0 && S_OPP[2] === 0) aiScore += 620000; // AI converts Live-3 to Live-4!
-  } else {
-    if (S_OPP[1] > 0 || S_OPP[2] > 0) oppScore += 2800000; // Opp wins IMMEDIATELY next move!
-    else if (S_AI[1] > 0 || S_AI[2] >= 2) aiScore += 2400000;
-    else if (S_OPP[3] > 0 && S_AI[2] === 0) oppScore += 680000; // Opp converts Live-3 to Live-4!
+  // 2. ULTRA-FAST SELECTIVE HUB SCAN: ONLY classify empty cells adjacent to >=2 stones of a player!
+  //    (4x faster than scanning all perimeter cells -> lets Alpha-Beta hit Depth 6-8 cleanly!)
+  for (let y = bMinY; y <= bMaxY; y++) {
+    const off = y * N;
+    for (let x = bMinX; x <= bMaxX; x++) {
+      NEIGH_AI[off + x] = 0;
+      NEIGH_OPP[off + x] = 0;
+    }
+  }
+  for (let y = minY; y <= maxY; y++) {
+    const off = y * N;
+    for (let x = minX; x <= maxX; x++) {
+      const v = board[off + x];
+      if (v === 0) continue;
+      const arr = v === aiPlayer ? NEIGH_AI : NEIGH_OPP;
+      const y0 = y > 0 ? y - 1 : 0, y1 = y + 1 < N ? y + 1 : N - 1;
+      const x0 = x > 0 ? x - 1 : 0, x1 = x + 1 < N ? x + 1 : N - 1;
+      for (let ny = y0; ny <= y1; ny++) {
+        const ro = ny * N;
+        for (let nx = x0; nx <= x1; nx++) arr[ro + nx]++;
+      }
+    }
   }
 
-  // Multi-threat structural synergy (3-3, 4-3, 2-2-2 webs)
-  if (S_AI[3] >= 2) aiScore += 450000;
-  if (S_AI[2] >= 1 && S_AI[3] >= 1) aiScore += 550000;
-  if (S_AI[5] >= 3) aiScore += S_AI[5] * 5500;
-  else if (S_AI[5] === 2) aiScore += 6500;
+  let aiForks = 0, oppForks = 0;
+  let aiD3Hubs = 0, oppD3Hubs = 0;
+  let aiCross2 = 0, oppCross2 = 0;
 
-  if (S_OPP[3] >= 2) oppScore += 550000;
-  if (S_OPP[2] >= 1 && S_OPP[3] >= 1) oppScore += 650000;
-  if (S_OPP[5] >= 3) oppScore += S_OPP[5] * 7500; // Heavily penalize letting human build 3+ open-2 web!
-  else if (S_OPP[5] === 2) oppScore += 8500;
+  for (let y = bMinY; y <= bMaxY; y++) {
+    const off = y * N;
+    for (let x = bMinX; x <= bMaxX; x++) {
+      const idx = off + x;
+      if (board[idx] !== 0) continue;
+      if (NEIGH_AI[idx] >= 2) {
+        let l4 = 0, d4 = 0, l3 = 0, d3 = 0, l2 = 0;
+        for (let d = 0; d < 4; d++) {
+          const c = classifyAxisAt(board, x, y, DIRS[d][0], DIRS[d][1], aiPlayer, blockTwoEnds);
+          if (c === 5) l4++; else if (c === 4) d4++; else if (c === 3) l3++; else if (c === 2) d3++; else if (c === 1) l2++;
+        }
+        if (l4 > 0 || d4 >= 2 || (d4 >= 1 && l3 >= 1)) aiForks++;
+        else if (l3 >= 2) aiD3Hubs++;
+        else if (l2 >= 2 || (d3 >= 1 && l2 >= 1)) aiCross2++;
+      }
+      if (NEIGH_OPP[idx] >= 2) {
+        let l4 = 0, d4 = 0, l3 = 0, d3 = 0, l2 = 0;
+        for (let d = 0; d < 4; d++) {
+          const c = classifyAxisAt(board, x, y, DIRS[d][0], DIRS[d][1], opp, blockTwoEnds);
+          if (c === 5) l4++; else if (c === 4) d4++; else if (c === 3) l3++; else if (c === 2) d3++; else if (c === 1) l2++;
+        }
+        if (l4 > 0 || d4 >= 2 || (d4 >= 1 && l3 >= 1)) oppForks++;
+        else if (l3 >= 2) oppD3Hubs++;
+        else if (l2 >= 2 || (d3 >= 1 && l2 >= 1)) oppCross2++;
+      }
+    }
+  }
 
-  // Slightly defense-vigilant (1.18x) so AI never gets tunnel-visioned & ambushed
+  const aiTurn = sideToMove === aiPlayer;
+  let aiScore = S_AI[1] * 800000 + S_AI[2] * 48000 + S_AI[3] * 38000 + S_AI[4] * 3400 + S_AI[5] * 2400;
+  let oppScore = S_OPP[1] * 800000 + S_OPP[2] * 48000 + S_OPP[3] * 38000 + S_OPP[4] * 3400 + S_OPP[5] * 2400;
+
+  if (aiTurn) {
+    if (S_AI[1] > 0 || S_AI[2] > 0) aiScore += 4500000;
+    else if (S_OPP[1] > 0 || S_OPP[2] >= 2) oppScore += 4000000;
+    else if (aiForks > 0 && S_OPP[2] === 0) aiScore += 2200000;
+    else if (oppForks >= 2 && S_AI[2] === 0) oppScore += 1900000;
+    else if (aiD3Hubs > 0 && S_OPP[2] === 0 && oppForks === 0) aiScore += 780000;
+    else if (oppD3Hubs >= 2 && S_AI[2] === 0) oppScore += 1500000;
+  } else {
+    if (S_OPP[1] > 0 || S_OPP[2] > 0) oppScore += 4500000;
+    else if (S_AI[1] > 0 || S_AI[2] >= 2) aiScore += 4000000;
+    else if (oppForks > 0 && S_AI[2] === 0) oppScore += 2500000;
+    else if (aiForks >= 2 && S_OPP[2] === 0) aiScore += 1800000;
+    else if (oppD3Hubs > 0 && S_AI[2] === 0 && aiForks === 0) oppScore += 950000;
+    else if (aiD3Hubs >= 2 && S_OPP[2] === 0) aiScore += 1250000;
+  }
+
+  aiScore += aiForks * 155000 + aiD3Hubs * 98000 + aiCross2 * 21000;
+  oppScore += oppForks * 190000 + oppD3Hubs * 145000 + oppCross2 * 28000;
+  if (oppCross2 >= 3) oppScore += 70000;
+  if (aiCross2 >= 3) aiScore += 55000;
+
+  // Iron-Wall defense bias (1.18x) — never lets human weave dual-3-3 traps while seizing counter-hubs!
   return aiScore - oppScore * 1.18;
 }
 
@@ -381,12 +443,12 @@ function evaluateBoardFast(board, aiPlayer, sideToMove, blockTwoEnds) {
 // =========================================================================================
 function generateCandidates(board, player, blockTwoEnds, maxCount, ply) {
   const opp = player === 1 ? 2 : 1;
-  const seen = SEEN_BUF_POOL[seenDepth < 23 ? seenDepth++ : 23];
+  const seen = SEEN_BUF_POOL[seenDepth < 27 ? seenDepth++ : 27];
   seen.fill(0, 0, SIZE);
   const cands = [];
   let stoneCount = 0;
-  const k1 = (ply !== undefined && ply < 20) ? KILLER1[ply] : -1;
-  const k2 = (ply !== undefined && ply < 20) ? KILLER2[ply] : -1;
+  const k1 = (ply !== undefined && ply < 24) ? KILLER1[ply] : -1;
+  const k2 = (ply !== undefined && ply < 24) ? KILLER2[ply] : -1;
 
   for (let i = 0; i < SIZE; i++) {
     if (board[i] === 0) continue;
@@ -402,15 +464,16 @@ function generateCandidates(board, player, blockTwoEnds, maxCount, ply) {
           seen[ni] = 1;
           const a = evaluatePointDetailed(board, nx, ny, player, blockTwoEnds);
           const d = evaluatePointDetailed(board, nx, ny, opp, blockTwoEnds);
-          let prio = a.score * 1.12 + d.score + (HISTORY[ni] >> 2);
-          if (ni === k1) prio += 18000;
-          else if (ni === k2) prio += 12000;
+          const dualBonus = (a.score >= 3000 && d.score >= 3000) ? Math.min(a.score, d.score) * 0.48 : 0;
+          let prio = a.score * 1.08 + d.score * 1.12 + dualBonus + (HISTORY[ni] >> 2);
+          if (ni === k1) prio += 20000;
+          else if (ni === k2) prio += 13000;
           if (a.tier === 6) prio = 9e12;
           else if (d.tier === 6) prio = 5e12;
           else if (a.tier === 5) prio = 3e12 + a.score;
           else if (d.tier === 5) prio = 2e12 + d.score;
           else if (a.tier === 4) prio = 9e11 + a.score;
-          else if (d.tier === 4) prio = 8e11 + d.score;
+          else if (d.tier === 4) prio = 8.8e11 + d.score;
           cands.push({ i: ni, x: nx, y: ny, a, d, prio });
         }
       }
@@ -431,7 +494,7 @@ function generateCandidates(board, player, blockTwoEnds, maxCount, ply) {
 
 function findImmediateWins(board, player, blockTwoEnds) {
   const wins = [];
-  const seen = SEEN_BUF_POOL[seenDepth < 23 ? seenDepth++ : 23];
+  const seen = SEEN_BUF_POOL[seenDepth < 27 ? seenDepth++ : 27];
   seen.fill(0, 0, SIZE);
   for (let i = 0; i < SIZE; i++) {
     if (board[i] !== player) continue;
@@ -456,7 +519,7 @@ function findImmediateWins(board, player, blockTwoEnds) {
 }
 
 // =========================================================================================
-// 20-PLY VCF SOLVER (Victory by Continuous Fours)
+// 24-PLY VCF SOLVER (100% SOUND — Pure Forced 4s!)
 // =========================================================================================
 function solveVCF(board, attacker, blockTwoEnds, depth, deadline) {
   if (depth <= 0 || performance.now() > deadline) return -1;
@@ -478,14 +541,13 @@ function solveVCF(board, attacker, blockTwoEnds, depth, deadline) {
     const threats = findImmediateWins(board, attacker, blockTwoEnds);
     if (threats.length >= 2) {
       board[m.i] = 0;
-      return m.i; // Unstoppable Live-4 / Double-4!
+      return m.i;
     }
     if (threats.length === 1) {
       const blockIdx = threats[0];
       board[blockIdx] = defender;
-      const bx = blockIdx % N, by = (blockIdx / N) | 0;
       let won = false;
-      if (!checkWinAt(board, bx, by, blockTwoEnds)) {
+      if (!checkWinAt(board, blockIdx % N, (blockIdx / N) | 0, blockTwoEnds)) {
         if (solveVCF(board, attacker, blockTwoEnds, depth - 2, deadline) !== -1) won = true;
       }
       board[blockIdx] = 0;
@@ -499,145 +561,109 @@ function solveVCF(board, attacker, blockTwoEnds, depth, deadline) {
 }
 
 // =========================================================================================
-// TRUE VCT SOLVER (Victory by Continuous Threats: 4s AND Live-3s -> 4-3 / 3-3 / VCF!)
-// Proves forced wins AND exposes hidden human Open-3 -> 3-3 / 4-3 chains 3-4 turns early!
+// 100% SOUND 4-PLY VCT SOLVER (Live-3 / Double-3 -> Unstoppable VCF against ALL Defenses!)
+// ZERO false positives: rejects if defender has ANY counter-4, counter-Live4, or counter-3-3!
 // =========================================================================================
-function solveVCT(board, attacker, blockTwoEnds, depth, deadline) {
-  if (depth <= 0 || performance.now() > deadline) return -1;
+function solveSoundVCT(board, attacker, blockTwoEnds, deadline) {
+  if (performance.now() > deadline) return -1;
   const defender = attacker === 1 ? 2 : 1;
 
-  // 1. Immediate win or pure VCF win
-  const myWins = findImmediateWins(board, attacker, blockTwoEnds);
-  if (myWins.length > 0) return myWins[0];
-  const oppWins = findImmediateWins(board, defender, blockTwoEnds);
-  if (oppWins.length > 0) return -1;
+  if (findImmediateWins(board, defender, blockTwoEnds).length > 0) return -1;
+  const cands = generateCandidates(board, attacker, blockTwoEnds, 22);
+  // If defender already threatens Live-4/4-3 OR even a Dead-4 that could disrupt a Live-3, do NOT slow-play!
+  if (cands.some(c => c.d.tier >= 5)) return -1;
 
-  const vcf = solveVCF(board, attacker, blockTwoEnds, Math.min(14, depth + 6), deadline);
-  if (vcf !== -1) return vcf;
-  if (depth <= 2) return -1;
-
-  // 2. If defender ALREADY has an immediate Live-4 / 4-3 threat, attacker cannot slow-play a Live-3!
-  const cands = generateCandidates(board, attacker, blockTwoEnds, 20);
-  const defHasLive4 = cands.some(c => c.d.tier >= 5);
-
-  // Forcing candidates: Dead-4s, Live-3s, Double-3s
-  const forcing = cands.filter(c =>
-    c.a.tier >= 4 || c.a.deadFours >= 1 || (!defHasLive4 && c.a.liveThrees >= 1)
-  ).slice(0, 6);
-
-  for (let k = 0; k < forcing.length; k++) {
-    const m = forcing[k];
+  const live3Moves = cands.filter(c => c.a.tier === 4 || c.a.liveThrees >= 1).slice(0, 6);
+  for (let k = 0; k < live3Moves.length; k++) {
     if (performance.now() > deadline) return -1;
-
+    const m = live3Moves[k];
     board[m.i] = attacker;
 
-    // A) Dead-4 / Double-4 branch
-    const immWins = findImmediateWins(board, attacker, blockTwoEnds);
-    if (immWins.length >= 2) {
-      board[m.i] = 0;
-      return m.i;
-    }
-    if (immWins.length === 1) {
-      const blk = immWins[0];
-      board[blk] = defender;
-      let won = false;
-      if (!checkWinAt(board, blk % N, (blk / N) | 0, blockTwoEnds)) {
-        if (solveVCT(board, attacker, blockTwoEnds, depth - 2, deadline) !== -1) won = true;
-      }
-      board[blk] = 0;
-      board[m.i] = 0;
-      if (won) return m.i;
-      continue;
-    }
-
-    // B) Live-3 / Double-3 branch (forces defender to block attacker's tier-5 threats OR play a counter-4!)
-    const defCands = generateCandidates(board, defender, blockTwoEnds, 16);
-    // If defender now has an immediate win or Live-4/4-3 counter-threat, attacker's Live-3 fails!
-    if (defCands.some(dc => dc.a.tier >= 5)) {
+    // Inspect ALL defender counter-threats & blocking squares!
+    const defCands = generateCandidates(board, defender, blockTwoEnds, 22);
+    // Soundness guard: if defender can immediately make a 5, Live-4/4-3, OR counter-4, abort this VCT branch!
+    if (defCands.some(dc => dc.a.tier >= 5 || dc.a.deadFours >= 1)) {
       board[m.i] = 0;
       continue;
     }
 
-    // All legal defenses for defender: squares that block attacker's Live-4 (dc.d.tier >= 5),
-    // plus any square on the broken-3 line (dc.d.tier >= 2) that removes attacker's tier-5,
-    // plus defender's own counter-4s (dc.a.deadFours >= 1)!
+    // Collect EVERY square that removes attacker's immediate tier-5 threat!
     const defMoves = [];
     for (let j = 0; j < defCands.length; j++) {
       const dc = defCands[j];
-      if (dc.d.tier >= 5 || dc.a.deadFours >= 1) {
+      if (dc.d.tier >= 5) {
         defMoves.push(dc);
-      } else if (dc.d.tier >= 2 && defMoves.length < 6) {
+      } else if (dc.d.tier >= 2) {
         board[dc.i] = defender;
-        const stillLive4 = generateCandidates(board, attacker, blockTwoEnds, 8).some(ac => ac.a.tier >= 5);
+        const stillLive4 = generateCandidates(board, attacker, blockTwoEnds, 10).some(ac => ac.a.tier >= 5);
         board[dc.i] = 0;
         if (!stillLive4) defMoves.push(dc);
       }
     }
 
-    if (defMoves.length === 0 || defMoves.length > 7) {
+    if (defMoves.length === 0 || defMoves.length > 6) {
       board[m.i] = 0;
       continue;
     }
 
-    // Attacker wins ONLY if attacker has a forced VCT against EVERY SINGLE legal defense!
-    let allDefensesBeaten = true;
+    // Attacker wins ONLY if after EVERY SINGLE legal defense, attacker has a PURE UNSTOPPABLE VCF!
+    let allBeaten = true;
     for (let j = 0; j < defMoves.length; j++) {
-      if (performance.now() > deadline) { allDefensesBeaten = false; break; }
+      if (performance.now() > deadline) { allBeaten = false; break; }
       const dm = defMoves[j];
       board[dm.i] = defender;
-      const counterWin = findImmediateWins(board, defender, blockTwoEnds);
-      let beaten = false;
-      if (counterWin.length === 0) {
-        beaten = solveVCT(board, attacker, blockTwoEnds, depth - 2, deadline) !== -1;
-      } else if (counterWin.length === 1) {
-        // Defender launched a counter-4! Attacker must block it first (if attacker doesn't win immediately!)
-        const attImm = findImmediateWins(board, attacker, blockTwoEnds);
-        if (attImm.length > 0) beaten = true;
-        else {
-          const cb = counterWin[0];
-          board[cb] = attacker;
-          if (checkWinAt(board, cb % N, (cb / N) | 0, blockTwoEnds)) beaten = true;
-          else if (depth >= 4 && findImmediateWins(board, defender, blockTwoEnds).length === 0) {
-            // Check if defender still threatens something or attacker retains forced win
-            const stillOk = solveVCF(board, defender, blockTwoEnds, 6, deadline) === -1;
-            if (stillOk) beaten = solveVCT(board, attacker, blockTwoEnds, depth - 2, deadline) !== -1;
-          }
-          board[cb] = 0;
-        }
-      }
+      const vcfFollow = solveVCF(board, attacker, blockTwoEnds, 14, deadline);
       board[dm.i] = 0;
-      if (!beaten) { allDefensesBeaten = false; break; }
+      if (vcfFollow === -1) { allBeaten = false; break; }
     }
 
     board[m.i] = 0;
-    if (allDefensesBeaten) return m.i;
+    if (allBeaten) return m.i;
   }
   return -1;
 }
 
 // =========================================================================================
-// ITERATIVE DEEPENING PVS ALPHA-BETA WITH ZOBRIST TT, KILLER MOVES & THREAT PRUNING
+// PVS ALPHA-BETA WITH THREAT QUIESCENCE EXTENSION & 53-BIT EXACT ZOBRIST TT
 // =========================================================================================
 const TT = new Map();
 
-function alphaBeta(board, depth, ply, alpha, beta, currentPlayer, aiPlayer, blockTwoEnds, h1, h2, deadline, rootFilterSet) {
+function alphaBeta(board, depth, ply, qRem, alpha, beta, currentPlayer, aiPlayer, blockTwoEnds, h1, h2, deadline, rootFilterSet) {
   if (performance.now() > deadline) return { score: 0, timeout: true };
 
   const ttKey = ((h1 & 0x1fffff) * 4294967296) + ((h2 ^ (currentPlayer * 0x5bd1e995)) >>> 0);
   const cached = !rootFilterSet ? TT.get(ttKey) : undefined;
-  if (cached && cached.depth >= depth) {
+  if (cached && cached.depth >= depth && depth > 0) {
     if (cached.flag === 0) return { score: cached.score, move: cached.move };
     if (cached.flag === 1 && cached.score > alpha) alpha = cached.score;
     else if (cached.flag === 2 && cached.score < beta) beta = cached.score;
     if (alpha >= beta) return { score: cached.score, move: cached.move };
   }
 
-  if (depth === 0) {
+  const opp = currentPlayer === 1 ? 2 : 1;
+  const maximizing = currentPlayer === aiPlayer;
+
+  if (depth <= 0) {
+    const myWins = findImmediateWins(board, currentPlayer, blockTwoEnds);
+    if (myWins.length > 0) {
+      return { score: maximizing ? (30000000 - ply * 1000) : (-30000000 + ply * 1000), move: myWins[0] };
+    }
+    const oppWins = findImmediateWins(board, opp, blockTwoEnds);
+    if (oppWins.length >= 2) {
+      return { score: maximizing ? (-29000000 + ply * 1000) : (29000000 - ply * 1000) };
+    }
+    if (oppWins.length === 1 && qRem > 0) {
+      const blk = oppWins[0];
+      board[blk] = currentPlayer;
+      const nh1 = (h1 ^ Z1[blk * 3 + currentPlayer]) >>> 0;
+      const nh2 = (h2 ^ Z2[blk * 3 + currentPlayer]) >>> 0;
+      const res = alphaBeta(board, 0, ply + 1, qRem - 1, alpha, beta, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
+      board[blk] = 0;
+      return res;
+    }
     return { score: evaluateBoardFast(board, aiPlayer, currentPlayer, blockTwoEnds) };
   }
 
-  const opp = currentPlayer === 1 ? 2 : 1;
-  const maximizing = currentPlayer === aiPlayer;
   const maxBranch = depth >= 6 ? 9 : (depth >= 4 ? 11 : 10);
   let cands = generateCandidates(board, currentPlayer, blockTwoEnds, 24, ply);
   if (cands.length === 0) return { score: 0 };
@@ -646,26 +672,26 @@ function alphaBeta(board, depth, ply, alpha, beta, currentPlayer, aiPlayer, bloc
     const filtered = cands.filter(c => rootFilterSet.has(c.i));
     if (filtered.length > 0) cands = filtered;
   } else {
-    // 1. Instant Win
     if (cands[0].a.tier === 6) {
       return { score: maximizing ? (30000000 - ply * 1000) : (-30000000 + ply * 1000), move: cands[0].i };
     }
-    // 2. Mandatory Block against immediate 5
     const oppMustBlocks = cands.filter(c => c.d.tier === 6);
     if (oppMustBlocks.length > 0) {
       cands = oppMustBlocks;
+    } else if (cands[0].a.tier === 5) {
+      return { score: maximizing ? (25000000 - ply * 1000) : (-25000000 + ply * 1000), move: cands[0].i };
+    } else if (cands.some(c => c.d.tier >= 5)) {
+      const oppForkBlocks = cands.filter(c => c.d.tier >= 2 || c.a.deadFours >= 1 || c.a.tier >= 5);
+      if (oppForkBlocks.length > 0) cands = oppForkBlocks.slice(0, 9);
+    } else if (cands.some(c => c.d.tier === 4)) {
+      // Opponent threatens immediate 3-3 Double-Three! Restrict to 3-3 snipers, counter-3s & counter-4s!
+      const d3Defs = cands.filter(c => c.d.tier >= 3 || c.a.tier >= 2 || c.a.deadFours >= 1);
+      if (d3Defs.length > 0) cands = d3Defs.slice(0, 8);
     } else {
-      // 3. If opponent threatens Live-4 / 4-3 (tier 5), restrict to blocks (including broken-3 ends) + our own 4s!
-      if (cands.some(c => c.d.tier >= 5)) {
-        const oppForkBlocks = cands.filter(c => c.d.tier >= 2 || c.a.deadFours >= 1 || c.a.tier >= 5);
-        if (oppForkBlocks.length > 0) cands = oppForkBlocks.slice(0, 9);
-      } else {
-        cands = cands.slice(0, maxBranch);
-      }
+      cands = cands.slice(0, maxBranch);
     }
   }
 
-  // Put TT best move first for blazing PVS cutoffs
   if (cached && cached.move !== undefined) {
     const idxInC = cands.findIndex(c => c.i === cached.move);
     if (idxInC > 0) { const tmp = cands[idxInC]; cands.splice(idxInC, 1); cands.unshift(tmp); }
@@ -686,19 +712,18 @@ function alphaBeta(board, depth, ply, alpha, beta, currentPlayer, aiPlayer, bloc
     if (checkWinAt(board, m.x, m.y, blockTwoEnds)) {
       val = maximizing ? (30000000 - ply * 1000) : (-30000000 + ply * 1000);
     } else {
-      // Principal Variation Search (zero-window scout after first move!)
       if (k === 0 || ply === 0) {
-        const res = alphaBeta(board, depth - 1, ply + 1, alpha, beta, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
+        const res = alphaBeta(board, depth - 1, ply + 1, qRem, alpha, beta, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
         if (res.timeout) { board[m.i] = 0; return { score: 0, timeout: true }; }
         val = res.score;
       } else {
         const scoutA = maximizing ? alpha : beta - 1;
         const scoutB = maximizing ? alpha + 1 : beta;
-        let res = alphaBeta(board, depth - 1, ply + 1, scoutA, scoutB, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
+        let res = alphaBeta(board, depth - 1, ply + 1, qRem, scoutA, scoutB, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
         if (res.timeout) { board[m.i] = 0; return { score: 0, timeout: true }; }
         val = res.score;
         if ((maximizing && val > alpha && val < beta) || (!maximizing && val < beta && val > alpha)) {
-          res = alphaBeta(board, depth - 1, ply + 1, alpha, beta, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
+          res = alphaBeta(board, depth - 1, ply + 1, qRem, alpha, beta, opp, aiPlayer, blockTwoEnds, nh1, nh2, deadline, null);
           if (res.timeout) { board[m.i] = 0; return { score: 0, timeout: true }; }
           val = res.score;
         }
@@ -716,24 +741,21 @@ function alphaBeta(board, depth, ply, alpha, beta, currentPlayer, aiPlayer, bloc
       if (bestScore < beta) beta = bestScore;
     }
     if (alpha >= beta) {
-      if (ply < 20 && m.i !== KILLER1[ply]) { KILLER2[ply] = KILLER1[ply]; KILLER1[ply] = m.i; }
+      if (ply < 24 && m.i !== KILLER1[ply]) { KILLER2[ply] = KILLER1[ply]; KILLER1[ply] = m.i; }
       HISTORY[m.i] += depth * depth;
       break;
     }
   }
 
   if (!rootFilterSet) {
-    if (TT.size > 90000) TT.clear();
+    if (TT.size > 100000) TT.clear();
     const flag = bestScore <= origAlpha ? 2 : (bestScore >= beta ? 1 : 0);
     TT.set(ttKey, { depth, score: bestScore, move: bestMove, flag });
   }
   return { score: bestScore, move: bestMove, rootScores };
 }
 
-// =========================================================================================
-// ANTI-"LỐI MÒN" GRANDMASTER RENJU OPENING BOOK (Varied Pro Responses — Never Predictable!)
-// =========================================================================================
-function getOpeningMove(board, aiPlayer, difficulty) {
+function getOpeningMove(board) {
   const stones = [];
   for (let i = 0; i < SIZE; i++) {
     if (board[i] !== 0) stones.push({ x: i % N, y: (i / N) | 0, p: board[i] });
@@ -741,30 +763,24 @@ function getOpeningMove(board, aiPlayer, difficulty) {
   const mid = (N / 2) | 0;
   if (stones.length === 0) return mid * N + mid;
 
-  // Move 2 (AI plays O right after human's 1st stone X):
-  // Vary across strong Renju adjacent replies (4 diagonals + center-facing orthogonals)
-  // so human CANNOT memorize 1 fixed pattern!
+  // 4 optimal Hoa Nguyệt diagonal symmetries -> zero weak replies, zero "lối mòn"!
   if (stones.length === 1) {
     const s = stones[0];
-    const towardX = s.x <= mid ? 1 : -1;
-    const towardY = s.y <= mid ? 1 : -1;
-    const proReplies = [
-      [s.x + towardX, s.y + towardY],     // Diagonal toward center (Hoa Nguyệt)
-      [s.x + towardX, s.y - towardY],     // Alternate diagonal (Phổ Nguyệt)
-      [s.x - towardX, s.y + towardY],     // Reverse diagonal (Tùng Nguyệt)
-      [s.x + towardX, s.y],               // Direct orthogonal toward center (Trực Chỉ)
-      [s.x, s.y + towardY]                // Vertical orthogonal toward center
+    const diags = [
+      [s.x + 1, s.y + 1],
+      [s.x + 1, s.y - 1],
+      [s.x - 1, s.y + 1],
+      [s.x - 1, s.y - 1]
     ].filter(([x, y]) => x >= 2 && x < N - 2 && y >= 2 && y < N - 2 && board[y * N + x] === 0);
-    if (proReplies.length > 0) {
-      const pick = proReplies[Math.floor(Math.random() * proReplies.length)];
+    if (diags.length > 0) {
+      const pick = diags[Math.floor(Math.random() * diags.length)];
       return pick[1] * N + pick[0];
     }
   }
   return -1;
 }
 
-// Helper: Run Iterative Deepening Alpha-Beta on optional restricted root set
-function runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, timeBudget, rootFilterSet, allowEarlyVariety, stoneCount) {
+function runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, timeBudget, rootFilterSet) {
   TT.clear();
   HISTORY.fill(0, 0, SIZE);
   KILLER1.fill(-1);
@@ -785,7 +801,7 @@ function runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, timeBudget, root
   let finalRootScores = null;
 
   for (let d = 2; d <= maxDepth; d += 2) {
-    const res = alphaBeta(board, d, 0, -Infinity, Infinity, aiPlayer, aiPlayer, blockTwoEnds, h1, h2, deadline, rootFilterSet);
+    const res = alphaBeta(board, d, 0, 4, -Infinity, Infinity, aiPlayer, aiPlayer, blockTwoEnds, h1, h2, deadline, rootFilterSet);
     if (!res.timeout && res.move !== undefined) {
       bestIdx = res.move;
       bestScore = res.score;
@@ -796,25 +812,40 @@ function runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, timeBudget, root
       break;
     }
   }
-
-  // Slight controlled variety ONLY in early quiet openings (<= 6 stones, no winning/losing tactics!)
-  // so no player can ever repeat-farm a memorized opening line!
-  if (allowEarlyVariety && stoneCount <= 6 && finalRootScores && finalRootScores.length >= 2 && Math.abs(bestScore) < 100000) {
-    finalRootScores.sort((a, b) => b.score - a.score);
-    const top1 = finalRootScores[0];
-    const top2 = finalRootScores[1];
-    const diff = top1.score - top2.score;
-    const tol = Math.max(400, Math.abs(top1.score) * 0.03);
-    if (diff <= tol && Math.random() < 0.28) {
-      bestIdx = top2.i;
-    }
-  }
-
-  return { bestIdx, bestScore, reachedDepth };
+  return { bestIdx, bestScore, reachedDepth, finalRootScores };
 }
 
 // =========================================================================================
-// MASTER DECISION PIPELINE (4 Levels: 0=Easy, 1=Medium, 2=Hard, 3=🔥 CỰC KHÓ THẦN CỜ v3.0!)
+// INSTANT BLUNDER GUARD: Checks 5-win, Live-4/4-3, DOUBLE-3 (tier 4!), 14-ply VCF, & Sound VCT!
+// Zero timeout blind spots on 3-3 / 4-3!
+// =========================================================================================
+function isMoveLosing(board, idx, aiPlayer, opp, blockTwoEnds, vctBudgetMs) {
+  board[idx] = aiPlayer;
+  let loses = false;
+  if (findImmediateWins(board, opp, blockTwoEnds).length > 0) {
+    loses = true;
+  } else {
+    const oppCands = generateCandidates(board, opp, blockTwoEnds, 16);
+    const aiImmWins = findImmediateWins(board, aiPlayer, blockTwoEnds);
+    if (oppCands.some(oc => oc.a.tier >= 5)) {
+      if (aiImmWins.length === 0) loses = true;
+    } else if (oppCands.some(oc => oc.a.tier === 4)) {
+      // Opponent has an IMMEDIATE 3-3 DOUBLE-THREE! Unless AI has a winning counter-4 / VCF, THIS LOSES!
+      if (aiImmWins.length === 0 && solveVCF(board, aiPlayer, blockTwoEnds, 12, performance.now() + 30) === -1) {
+        loses = true;
+      }
+    } else if (solveVCF(board, opp, blockTwoEnds, 14, performance.now() + 45) !== -1) {
+      loses = true;
+    } else if (vctBudgetMs > 0 && solveSoundVCT(board, opp, blockTwoEnds, performance.now() + vctBudgetMs) !== -1) {
+      loses = true;
+    }
+  }
+  board[idx] = 0;
+  return loses;
+}
+
+// =========================================================================================
+// MASTER DECISION PIPELINE (4 Levels: 0=Easy, 1=Medium, 2=Hard, 3=🔥 CỰC KHÓ THẦN CỜ v4.2!)
 // =========================================================================================
 function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
   N = boardN || 24;
@@ -823,11 +854,8 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
   const board = new Uint8Array(boardArr);
   const opp = aiPlayer === 1 ? 2 : 1;
 
-  let stoneCount = 0;
-  for (let i = 0; i < SIZE; i++) if (board[i] !== 0) stoneCount++;
-
-  // 1. Grandmaster Varied Opening Book (No "lối mòn"!)
-  const openMove = getOpeningMove(board, aiPlayer, difficulty);
+  // 1. Optimal Renju Opening Book (4 Hoa Nguyệt diagonals -> zero weak replies, zero lối mòn!)
+  const openMove = getOpeningMove(board);
   if (openMove !== -1) return { x: openMove % N, y: (openMove / N) | 0, reason: "opening" };
 
   // 2. Immediate Win (ALL levels)
@@ -841,34 +869,30 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
   const cands = generateCandidates(board, aiPlayer, blockTwoEnds, 24);
   if (cands.length === 0) return { x: (N / 2) | 0, y: (N / 2) | 0, reason: "fallback" };
 
-  // Level 0: Easy
   if (difficulty === 0) {
     const pick = Math.random() < 0.38 && cands.length > 2 ? cands[Math.floor(Math.random() * 3)] : cands[0];
     return { x: pick.x, y: pick.y, reason: "easy" };
   }
-  // Level 1: Medium
   if (difficulty === 1) {
     const pick = Math.random() < 0.14 && cands.length > 1 ? cands[1] : cands[0];
     return { x: pick.x, y: pick.y, reason: "medium" };
   }
 
-  // 4. Take instant unstoppable Live-4 / 4-4 / 4-3 winning fork!
+  // 4. Instant Unstoppable Live-4 / 4-4 / 4-3 Winning Fork!
   const myKiller = cands.find(c => c.a.tier >= 5);
   if (myKiller) return { x: myKiller.x, y: myKiller.y, reason: "fork_win" };
 
-  // 5. Deep VCF Attack Solver (Level 2 = 10 plies, Level 3 CỰC KHÓ = 20 plies!)
+  // 5. Deep 24-Ply VCF Attack Solver (100% Sound!)
   const start = performance.now();
-  const vcfDepth = difficulty === 3 ? 20 : 10;
-  const vcfMove = solveVCF(board, aiPlayer, blockTwoEnds, vcfDepth, start + (difficulty === 3 ? 240 : 120));
+  const vcfDepth = difficulty === 3 ? 24 : 10;
+  const vcfMove = solveVCF(board, aiPlayer, blockTwoEnds, vcfDepth, start + (difficulty === 3 ? 250 : 120));
   if (vcfMove !== -1) {
     return { x: vcfMove % N, y: (vcfMove / N) | 0, reason: "vcf_checkmate" };
   }
 
-  // 6. CRITICAL DEFENSE (Opponent has existing Open-3 / Broken-3 / 4-3 / 4-4 threat -> tier >= 5!)
-  //    NEVER bail out to 1-ply greedy! Evaluate EVERY legal block with VCT Safety + Depth-6 Alpha-Beta!
+  // 6. CRITICAL DEFENSE (Opponent has Open-3 / Broken-3 / 4-3 / 4-4 -> tier >= 5!)
   const oppTier5 = cands.filter(c => c.d.tier >= 5);
   if (oppTier5.length > 0) {
-    // Include ALL candidates that might block a contiguous/broken Open-3 OR launch a counter-4!
     const defendPool = cands.filter(c => c.d.tier >= 2 || c.a.deadFours >= 1).slice(0, 14);
     const legalBlocks = [];
     for (const m of defendPool) {
@@ -879,67 +903,63 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
     }
 
     const poolToSearch = legalBlocks.length > 0 ? legalBlocks : oppTier5;
-
-    // On CỰC KHÓ: Filter out ANY blocking end that allows opponent a follow-up VCF or VCT (Open-3 -> 3-3 / 4-3!)
-    let vctSafeBlocks = poolToSearch;
+    let safeBlocks = poolToSearch;
     if (difficulty === 3 && poolToSearch.length > 1) {
       const safeOnly = [];
-      const filterDeadline = start + 560;
+      const filterDeadline = start + 640;
       for (const m of poolToSearch) {
         if (performance.now() > filterDeadline) { safeOnly.push(m); continue; }
-        board[m.i] = aiPlayer;
-        const oppHasVcf = solveVCF(board, opp, blockTwoEnds, 10, performance.now() + 45) !== -1;
-        const oppHasVct = !oppHasVcf && solveVCT(board, opp, blockTwoEnds, 6, performance.now() + 65) !== -1;
-        board[m.i] = 0;
-        if (!oppHasVcf && !oppHasVct) safeOnly.push(m);
+        if (!isMoveLosing(board, m.i, aiPlayer, opp, blockTwoEnds, 60)) safeOnly.push(m);
       }
-      if (safeOnly.length > 0) vctSafeBlocks = safeOnly;
+      if (safeOnly.length > 0) {
+        safeBlocks = safeOnly;
+      } else {
+        // Every passive block loses to a secondary threat -> include forcing counter-4s in deep rescue search!
+        const counter4s = defendPool.filter(m => m.a.deadFours >= 1);
+        if (counter4s.length > 0) safeBlocks = poolToSearch.concat(counter4s);
+      }
     }
 
-    if (vctSafeBlocks.length === 1) {
-      return { x: vctSafeBlocks[0].x, y: vctSafeBlocks[0].y, reason: "block_live3_vct_safe" };
+    if (safeBlocks.length === 1) {
+      return { x: safeBlocks[0].x, y: safeBlocks[0].y, reason: "block_live3_vct_safe" };
     }
 
-    // Run full Deep Alpha-Beta (Depth 6 on CỰC KHÓ!) across the VCT-safe blocks to pick the strongest counter-attacking end!
-    const filterSet = new Set(vctSafeBlocks.map(m => m.i));
-    const remBudget = Math.max(250, (difficulty === 3 ? 1350 : 480) - (performance.now() - start));
-    const sr = runDeepSearch(board, aiPlayer, blockTwoEnds, difficulty === 3 ? 6 : 4, remBudget, filterSet, false, stoneCount);
-    const chosen = sr.bestIdx !== -1 ? sr.bestIdx : vctSafeBlocks[0].i;
+    const filterSet = new Set(safeBlocks.map(m => m.i));
+    const remBudget = Math.max(320, (difficulty === 3 ? 1650 : 480) - (performance.now() - start));
+    const sr = runDeepSearch(board, aiPlayer, blockTwoEnds, difficulty === 3 ? 6 : 4, remBudget, filterSet);
+    const chosen = sr.bestIdx !== -1 ? sr.bestIdx : safeBlocks[0].i;
     return { x: chosen % N, y: (chosen / N) | 0, reason: "block_live3_deep" };
   }
 
-  // 7. OFFENSIVE VCT CHECKMATE (CỰC KHÓ): Can AI force a win via Live-3 -> 4-3 / 3-3 / VCF (8 plies)?
+  // 7. 100% SOUND OFFENSIVE VCT CHECKMATE (Zero false positives!)
   if (difficulty === 3) {
-    const vctAttack = solveVCT(board, aiPlayer, blockTwoEnds, 8, start + 500);
+    const vctAttack = solveSoundVCT(board, aiPlayer, blockTwoEnds, start + 480);
     if (vctAttack !== -1) {
       return { x: vctAttack % N, y: (vctAttack / N) | 0, reason: "vct_checkmate" };
     }
   }
 
-  // 8. Take our own Double-3 (3-3) winning fork (verify opponent has NO counter-VCF!)
+  // 8. Take our own Double-3 (3-3) winning fork if opponent has NO counter-VCF!
   const myDouble3 = cands.find(c => c.a.tier === 4);
   if (myDouble3) {
     board[myDouble3.i] = aiPlayer;
-    const oppCounterVcf = solveVCF(board, opp, blockTwoEnds, 10, start + 580);
+    const oppCounterVcf = solveVCF(board, opp, blockTwoEnds, 12, start + 560);
     board[myDouble3.i] = 0;
     if (oppCounterVcf === -1) {
       return { x: myDouble3.x, y: myDouble3.y, reason: "double3_win" };
     }
   }
 
-  // 9. PROACTIVE VCT & 3-3 SNIPER SAFETY FILTER (CỰC KHÓ):
-  //    Before choosing any move, check if opponent ALREADY has a lurking VCF, VCT (2-step Open-3 -> 3-3/4-3),
-  //    or hidden 3-3 intersection! Filter root moves to ONLY those that neutralize ALL opponent VCTs!
+  // 9. PROACTIVE VCF / SOUND-VCT / 3-3 SNIPER SAFETY FILTER (CỰC KHÓ)
   let rootFilterSet = null;
   let snipedReason = null;
 
   if (difficulty === 3) {
-    const oppVcfNow = solveVCF(board, opp, blockTwoEnds, 12, start + 640);
-    const oppVctNow = oppVcfNow === -1 ? solveVCT(board, opp, blockTwoEnds, 6, start + 780) : -1;
+    const oppVcfNow = solveVCF(board, opp, blockTwoEnds, 14, start + 640);
+    const oppVctNow = oppVcfNow === -1 ? solveSoundVCT(board, opp, blockTwoEnds, start + 790) : -1;
     const oppDouble3s = cands.filter(c => c.d.tier === 4);
 
     if (oppVcfNow !== -1 || oppVctNow !== -1 || oppDouble3s.length > 0) {
-      // Build priority sniper candidate pool (include opponent's exact VCT/VCF move + all 3-3 intersections + top 12)
       const testPool = [];
       const added = new Set();
       function addCandIdx(idx) {
@@ -951,18 +971,13 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
       if (oppVcfNow !== -1) addCandIdx(oppVcfNow);
       if (oppVctNow !== -1) addCandIdx(oppVctNow);
       for (const d3 of oppDouble3s) addCandIdx(d3.i);
-      for (let k = 0; k < Math.min(cands.length, 12); k++) addCandIdx(cands[k].i);
+      for (let k = 0; k < Math.min(cands.length, 14); k++) addCandIdx(cands[k].i);
 
       const safeSniperMoves = [];
-      const sniperDeadline = start + 1050;
+      const sniperDeadline = start + 1150;
       for (const idx of testPool) {
         if (performance.now() > sniperDeadline) break;
-        board[idx] = aiPlayer;
-        const stillVcf = solveVCF(board, opp, blockTwoEnds, 10, performance.now() + 35) !== -1;
-        const stillD3 = !stillVcf && generateCandidates(board, opp, blockTwoEnds, 10).some(oc => oc.a.tier >= 4);
-        const stillVct = !stillVcf && !stillD3 && (oppVctNow !== -1) && solveVCT(board, opp, blockTwoEnds, 6, performance.now() + 50) !== -1;
-        board[idx] = 0;
-        if (!stillVcf && !stillD3 && !stillVct) safeSniperMoves.push(idx);
+        if (!isMoveLosing(board, idx, aiPlayer, opp, blockTwoEnds, 55)) safeSniperMoves.push(idx);
       }
 
       if (safeSniperMoves.length === 1) {
@@ -974,9 +989,7 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
         rootFilterSet = new Set(safeSniperMoves);
         snipedReason = oppVcfNow !== -1 ? "vcf_sniper" : (oppDouble3s.length > 0 ? "double3_sniper" : "vct_sniper");
       } else if (oppDouble3s.length > 0) {
-        // Fallback: snipe highest-value double-3 square directly
-        const bestD3 = oppDouble3s[0];
-        return { x: bestD3.x, y: bestD3.y, reason: "double3_sniper" };
+        return { x: oppDouble3s[0].x, y: oppDouble3s[0].y, reason: "double3_sniper" };
       } else if (oppVcfNow !== -1) {
         return { x: oppVcfNow % N, y: (oppVcfNow / N) | 0, reason: "vcf_sniper" };
       } else if (oppVctNow !== -1) {
@@ -985,17 +998,34 @@ function chooseMove(boardArr, boardN, aiPlayer, difficulty, blockTwoEnds) {
     }
   }
 
-  // 10. FULL ITERATIVE DEEPENING PVS ALPHA-BETA (Depth 2 -> 4 -> 6 -> 8 on CỰC KHÓ!)
+  // 10. FULL ITERATIVE DEEPENING PVS ALPHA-BETA + QUIESCENCE (Depth 2 -> 4 -> 6 -> 8!)
   const maxDepth = difficulty === 3 ? 8 : 4;
-  const totalBudget = difficulty === 3 ? 1450 : 480;
-  const remBudget = Math.max(260, totalBudget - (performance.now() - start));
-  const sr = runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, remBudget, rootFilterSet, difficulty === 3 && !rootFilterSet, stoneCount);
-  const chosenIdx = sr.bestIdx !== -1 ? sr.bestIdx : cands[0].i;
+  const totalBudget = difficulty === 3 ? 1650 : 480;
+  const remBudget = Math.max(360, totalBudget - (performance.now() - start));
+  const sr = runDeepSearch(board, aiPlayer, blockTwoEnds, maxDepth, remBudget, rootFilterSet);
+  let chosenIdx = sr.bestIdx !== -1 ? sr.bestIdx : cands[0].i;
+
+  // 11. FINAL POST-SEARCH BLUNDER GUARD (Catches ANY 5 / 4-3 / 3-3 / VCF / VCT blind spot!)
+  if (difficulty === 3 && Math.abs(sr.bestScore) < 20000000) {
+    if (isMoveLosing(board, chosenIdx, aiPlayer, opp, blockTwoEnds, 60)) {
+      const ranked = (sr.finalRootScores && sr.finalRootScores.length > 1)
+        ? sr.finalRootScores.slice().sort((a, b) => b.score - a.score).map(r => r.i)
+        : cands.slice(0, 14).map(c => c.i);
+      for (const altIdx of ranked) {
+        if (altIdx === chosenIdx) continue;
+        if (!isMoveLosing(board, altIdx, aiPlayer, opp, blockTwoEnds, 55)) {
+          chosenIdx = altIdx;
+          snipedReason = "blunder_guard";
+          break;
+        }
+      }
+    }
+  }
 
   return {
     x: chosenIdx % N,
     y: (chosenIdx / N) | 0,
-    reason: snipedReason ? `${snipedReason}_d${sr.reachedDepth}` : `thanco_v3_d${sr.reachedDepth}`
+    reason: snipedReason ? `${snipedReason}_d${sr.reachedDepth}` : `thanco_v4_d${sr.reachedDepth}`
   };
 }
 

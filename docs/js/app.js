@@ -29,7 +29,7 @@
 
   function initWorker() {
     if (aiWorker) aiWorker.terminate();
-    aiWorker = new Worker("js/aiWorker.js?v=30");
+    aiWorker = new Worker("js/aiWorker.js?v=43");
     aiWorker.onmessage = function (e) {
       const { id, move } = e.data;
       if (id === aiReqId && pendingAiResolve) {
@@ -1337,7 +1337,51 @@
       if (Math.abs(mo.x - 12) > 1 || Math.abs(mo.y - 12) > 1 || (mo.x === 12 && mo.y === 12)) allAdjacent = false;
       seenOpenings.add(`${mo.x},${mo.y}`);
     }
-    ok(allAdjacent && seenOpenings.size >= 2, `AI v3.0 chống lối mòn: đa dạng ${seenOpenings.size} biến khai cuộc chuẩn Renju`);
+    ok(allAdjacent && seenOpenings.size >= 2, `AI v4.0 chống lối mòn: đa dạng ${seenOpenings.size} biến khai cuộc Hoa Nguyệt`);
+
+    // Test 13: LIVE 4-GAME TOURNAMENT — Aggressive Attacker (X going FIRST with 4 classic VN human openings) vs Thần Cờ v4.0 (O going SECOND!)
+    const openingSeeds = [
+      { name: "Kiếm Tâm",    moves: [[12,12], [11,11]] },
+      { name: "Nhảy Mã",     moves: [[12,12], [10,11]] },
+      { name: "Chéo Song",   moves: [[12,12], [11,13]] },
+      { name: "Cách Ô",      moves: [[12,12], [10,12]] }
+    ];
+    let v4Wins = 0, v4Draws = 0, v4Losses = 0, totalMs = 0, v4Moves = 0;
+    const lossLogs = [];
+    for (const seed of openingSeeds) {
+      const gb = new Uint8Array(tn * tn);
+      let turn = 1, winner = 0, hist = [];
+      // Opening X move 1 -> O v4 reply -> X move 2 (if empty)
+      gb[seed.moves[0][1] * tn + seed.moves[0][0]] = 1;
+      hist.push(`X(${seed.moves[0][0]},${seed.moves[0][1]})`);
+      const r1 = await askAI(gb, tn, 2, 3, true);
+      gb[r1.y * tn + r1.x] = 2;
+      hist.push(`O(${r1.x},${r1.y})`);
+      if (gb[seed.moves[1][1] * tn + seed.moves[1][0]] === 0) {
+        gb[seed.moves[1][1] * tn + seed.moves[1][0]] = 1;
+        hist.push(`X(${seed.moves[1][0]},${seed.moves[1][1]})`);
+        turn = 2;
+      } else {
+        turn = 1;
+      }
+      for (let ply = 0; ply < 64; ply++) {
+        const t0 = performance.now();
+        // X uses Level 2 (Expert VCF+AB4 attacker), O uses Level 3 (Thần Cờ v4.0)
+        const mv = await askAI(gb, tn, turn, turn === 2 ? 3 : 2, true);
+        if (turn === 2) { totalMs += (performance.now() - t0); v4Moves++; }
+        if (!mv || gb[mv.y * tn + mv.x] !== 0) break;
+        gb[mv.y * tn + mv.x] = turn;
+        hist.push(`${turn === 1 ? "X" : "O"}(${mv.x},${mv.y}:${mv.reason})`);
+        const wr = window.CaroRules.checkWinAt(gb, mv.x, mv.y, true, tn);
+        if (wr) { winner = wr.winner; break; }
+        turn = turn === 1 ? 2 : 1;
+      }
+      if (winner === 2) v4Wins++;
+      else if (winner === 0) v4Draws++;
+      else { v4Losses++; lossLogs.push(`${seed.name}: ${hist.slice(-8).join(" -> ")}`); }
+    }
+    const avgMs = v4Moves > 0 ? Math.round(totalMs / v4Moves) : 0;
+    ok(v4Losses === 0, `Giải Đấu 4 Trận (AI v4.0 đi SAU cầm O vs Cao Thủ đi trước): ${v4Wins}W-${v4Draws}D-${v4Losses}L (${avgMs}ms/nước)${lossLogs.length ? " | " + lossLogs.join("; ") : ""}`);
 
     document.getElementById("qaLog").textContent = log.join("\n");
   });
