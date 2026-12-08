@@ -21,6 +21,35 @@
   let turnTimeLeft = 20.0;
   let activePuzzle = null;
   let puzzleMovesUsed = 0;
+  let puzzleShuffleBag = [];
+  let lastRandomPuzzleId = -1;
+
+  function pickRandomPuzzle() {
+    const list = window.CaroPuzzles ? window.CaroPuzzles.PUZZLES : [];
+    if (list.length === 0) return null;
+    if (puzzleShuffleBag.length === 0) {
+      puzzleShuffleBag = list.map(p => p.id);
+      for (let i = puzzleShuffleBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [puzzleShuffleBag[i], puzzleShuffleBag[j]] = [puzzleShuffleBag[j], puzzleShuffleBag[i]];
+      }
+      if (puzzleShuffleBag.length > 1 && puzzleShuffleBag[puzzleShuffleBag.length - 1] === lastRandomPuzzleId) {
+        [puzzleShuffleBag[0], puzzleShuffleBag[puzzleShuffleBag.length - 1]] = [puzzleShuffleBag[puzzleShuffleBag.length - 1], puzzleShuffleBag[0]];
+      }
+    }
+    const nextId = puzzleShuffleBag.pop();
+    lastRandomPuzzleId = nextId;
+    return list.find(p => p.id === nextId) || list[0];
+  }
+
+  function startRandomPuzzle() {
+    const puz = pickRandomPuzzle();
+    if (puz) startMatch("puzzle", { puzzle: puz });
+  }
+
+  function cleanPuzzleTitle(raw) {
+    return (raw || "").replace(/\s*\(\d+\s*(Nước|Moves?)\)/gi, "").trim();
+  }
 
   // Dedicated Grandmaster AI Web Worker (never blocks 60 FPS UI!)
   let aiWorker = null;
@@ -29,7 +58,7 @@
 
   function initWorker() {
     if (aiWorker) aiWorker.terminate();
-    aiWorker = new Worker("js/aiWorker.js?v=56");
+    aiWorker = new Worker("js/aiWorker.js?v=57");
     aiWorker.onmessage = function (e) {
       const { id, move } = e.data;
       if (id === aiReqId && pendingAiResolve) {
@@ -77,6 +106,11 @@
   }
 
   function navigateTo(scr) {
+    if (scr === "puzzles") {
+      // Random surprise endgame directly — no pre-picking list so AI keeps full tactical edge!
+      startRandomPuzzle();
+      return;
+    }
     if (!SCREENS.includes(scr)) return;
     if (currentScreen === "gameplay" && scr !== "gameplay" && mode === "online") {
       window.CaroOnline.cleanup();
@@ -463,20 +497,13 @@
     turnTimeLeft = 20.0;
     updateGameplayHud();
 
-    // Puzzle move counter & limit check (real multi-move back-and-forth endgame!)
+    // Puzzle live move counter (UNLIMITED moves — battle Thần Cờ until win or lose!)
     if (mode === "puzzle" && activePuzzle && p === 1) {
       puzzleMovesUsed++;
       const isEn = window.CaroI18n.getLang() === "en";
-      const pTitle = isEn ? activePuzzle.titleEn : activePuzzle.titleVi;
+      const pTitle = cleanPuzzleTitle(isEn ? activePuzzle.titleEn : activePuzzle.titleVi);
       const hudT = document.getElementById("puzzleTitleHud");
-      if (hudT) hudT.textContent = `#${activePuzzle.id} • ${pTitle} (${puzzleMovesUsed}/${activePuzzle.maxMoves})`;
-      if (puzzleMovesUsed >= activePuzzle.maxMoves) {
-        gameOver = true;
-        window.CaroAudio.playLoseTone();
-        window.CaroVoice.speak("blunder", true);
-        showResultModal("lose", isEn ? `Out of ${activePuzzle.maxMoves} moves! Try the forcing chain again!` : `Hết ${activePuzzle.maxMoves} nước chiếu bí rồi! Thử tính lại chuỗi ép nhé!`, false);
-        return true;
-      }
+      if (hudT) hudT.textContent = `🎲 #${activePuzzle.id} • ${pTitle} (${isEn ? "Move" : "Nước"} ${puzzleMovesUsed} • ∞)`;
     }
 
     // Trigger AI move if needed
@@ -514,16 +541,19 @@
           window.CaroState.save();
         }
         window.CaroFireworks.launch(
-          isEn ? `🧩 PUZZLE #${activePuzzle.id} SOLVED! 🎆` : `🧩 GIẢI ĐỐ #${activePuzzle.id} THÀNH CÔNG! 🎆`,
-          firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? "Masterful tactics!" : "Nước cờ quá đỉnh!"),
+          isEn ? `🧩 ENDGAME #${activePuzzle.id} CONQUERED! 🎆` : `🧩 PHÁ THẾ TÀN CUỘC #${activePuzzle.id} THÀNH CÔNG! 🎆`,
+          firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? "Masterful endgame victory!" : "Chiến thắng tàn cuộc quá đỉnh!"),
           false
         );
-        window.CaroVoice.speak("win");
-        showResultModal("win", firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? "Solved cleanly!" : "Chiếu bí xuất sắc!"), true);
+        window.CaroVoice.speak("win", true);
+        showResultModal("win", firstTime ? `+${activePuzzle.reward} 🪙` : (isEn ? `Conquered in ${puzzleMovesUsed} moves!` : `Phá thế sau ${puzzleMovesUsed} nước!`), true);
+      } else if (winner === 0) {
+        showResultModal("draw", isEn ? "Tense endgame draw! Try a new random board!" : "Hòa cờ tàn cuộc! Thử thế ngẫu nhiên mới nhé!", true);
       } else {
         window.CaroAudio.playLoseTone();
-        window.CaroVoice.speak("lose");
-        showResultModal("lose", isEn ? "Try another tactical fork!" : "Bị phản công rồi, thử nước khác nhé!", false);
+        const isQuickWipeout = moveHistory.length <= 10;
+        window.CaroVoice.speak(isQuickWipeout ? "quick_lose" : "lose", true);
+        showResultModal("lose", isEn ? "Boss AI won the endgame! Retry or draw a new random board!" : "Thần Cờ phản đòn thành công! Đấu lại hoặc rút thế mới nhé!", true);
       }
       refreshAllUI();
       return;
@@ -584,7 +614,7 @@
     document.getElementById("resTitle").textContent = outcome === "win" ? window.CaroI18n.t("winTitle") : (outcome === "draw" ? window.CaroI18n.t("drawTitle") : window.CaroI18n.t("loseTitle"));
     document.getElementById("resSub").textContent = sub;
     const nxt = document.getElementById("btnResNextPuzzle");
-    nxt.classList.toggle("hidden", !(showNextPuzzle && activePuzzle && activePuzzle.id < window.CaroPuzzles.PUZZLES.length));
+    nxt.classList.toggle("hidden", !(showNextPuzzle && mode === "puzzle" && activePuzzle));
     setTimeout(() => m.classList.remove("hidden"), 550);
   }
 
@@ -638,15 +668,18 @@
       document.getElementById("lblModeBadge").textContent = `ONLINE #${window.CaroOnline.roomCode}`;
     } else if (mode === "puzzle" && opts.puzzle) {
       activePuzzle = opts.puzzle;
-      blockTwoEnds = false; // Puzzles use universal 5-in-a-row checkmate
+      blockTwoEnds = false; // Endgames use universal 5-in-a-row checkmate
       for (const [px, py] of activePuzzle.x) board[py * N + px] = 1;
       for (const [px, py] of activePuzzle.o) board[py * N + px] = 2;
       document.getElementById("lblPlayerXName").textContent = `${myFlag} ${prof.name}`;
-      document.getElementById("lblPlayerOName").textContent = "🧩 Boss";
-      document.getElementById("lblModeBadge").textContent = `PUZZLE #${activePuzzle.id}`;
+      document.getElementById("lblPlayerOName").textContent = isEn ? "🤖 Caro God" : "🤖 Thần Cờ";
+      document.getElementById("lblModeBadge").textContent = isEn ? `🎲 ENDGAME #${activePuzzle.id}` : `🎲 TÀN CUỘC #${activePuzzle.id}`;
       document.getElementById("puzzleHintBar").classList.remove("hidden");
-      document.getElementById("puzzleTitleHud").textContent = `#${activePuzzle.id} • ${isEn ? activePuzzle.titleEn : activePuzzle.titleVi} (0/${activePuzzle.maxMoves})`;
-      document.getElementById("puzzleHintHud").textContent = isEn ? activePuzzle.hintEn : activePuzzle.hintVi;
+      const pTitle = cleanPuzzleTitle(isEn ? activePuzzle.titleEn : activePuzzle.titleVi);
+      document.getElementById("puzzleTitleHud").textContent = `🎲 #${activePuzzle.id} • ${pTitle} (${isEn ? "Unlimited ∞" : "Tự do ∞"})`;
+      document.getElementById("puzzleHintHud").textContent = isEn
+        ? "Random endgame vs Caro God AI — NO move limit! Battle until checkmate!"
+        : "Thế cờ ngẫu nhiên đấu Thần Cờ — KHÔNG giới hạn lượt! Đánh tới khi thắng mới thôi!";
     }
 
     navigateTo("gameplay");
@@ -657,9 +690,7 @@
     // Rotate to 1 fresh commentator voice locked for this entire match & play opening line!
     if (window.CaroVoice && window.CaroVoice.selectVoiceForMatch) {
       window.CaroVoice.selectVoiceForMatch();
-      if (mode !== "puzzle") {
-        setTimeout(() => { if (!gameOver && currentScreen === "gameplay") window.CaroVoice.speak("start", true); }, 350);
-      }
+      setTimeout(() => { if (!gameOver && currentScreen === "gameplay") window.CaroVoice.speak("start", true); }, 350);
     }
 
     if (mode === "ai" && humanSide === 2) {
@@ -802,7 +833,7 @@
   document.getElementById("btnUndo").addEventListener("click", () => {
     if (gameOver || aiThinking || moveHistory.length === 0) return;
     if (mode === "online" || (mode === "ai" && aiDifficulty === 3)) return;
-    const steps = (mode === "ai" && moveHistory.length >= 2) ? 2 : 1;
+    const steps = ((mode === "ai" || mode === "puzzle") && moveHistory.length >= 2) ? 2 : 1;
     for (let i = 0; i < steps; i++) {
       const m = moveHistory.pop();
       if (m) { board[m.y * N + m.x] = 0; currentTurn = m.player; }
@@ -837,8 +868,8 @@
     if (mode === "online" && window.CaroOnline.isConnected()) {
       window.CaroOnline.sendRematch();
       startMatch("online", { blockTwoEnds });
-    } else if (mode === "puzzle" && activePuzzle) {
-      startMatch("puzzle", { puzzle: activePuzzle });
+    } else if (mode === "puzzle") {
+      startRandomPuzzle();
     } else {
       startMatch(mode, { difficulty: aiDifficulty, humanSide, blockTwoEnds });
     }
@@ -1162,12 +1193,15 @@
   });
 
   // Result modal actions
-  document.getElementById("btnResRematch").addEventListener("click", () => document.getElementById("btnGameRestart").click());
-  document.getElementById("btnResNextPuzzle").addEventListener("click", () => {
-    if (activePuzzle) {
-      const nxt = window.CaroPuzzles.PUZZLES.find(p => p.id === activePuzzle.id + 1);
-      if (nxt) startMatch("puzzle", { puzzle: nxt });
+  document.getElementById("btnResRematch").addEventListener("click", () => {
+    if (mode === "puzzle" && activePuzzle) {
+      startMatch("puzzle", { puzzle: activePuzzle });
+    } else {
+      document.getElementById("btnGameRestart").click();
     }
+  });
+  document.getElementById("btnResNextPuzzle").addEventListener("click", () => {
+    startRandomPuzzle();
   });
   document.getElementById("btnResViewBoard").addEventListener("click", () => document.getElementById("resultModal").classList.add("hidden"));
   document.getElementById("btnResMenu").addEventListener("click", () => {
