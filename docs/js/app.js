@@ -633,6 +633,14 @@
     updateGameplayHud();
     drawBoard();
 
+    // Rotate to 1 fresh commentator voice locked for this entire match & play opening line!
+    if (window.CaroVoice && window.CaroVoice.selectVoiceForMatch) {
+      window.CaroVoice.selectVoiceForMatch();
+      if (mode !== "puzzle") {
+        setTimeout(() => { if (!gameOver && currentScreen === "gameplay") window.CaroVoice.speak("start", true); }, 350);
+      }
+    }
+
     if (mode === "ai" && humanSide === 2) {
       runAiTurn();
     }
@@ -1226,10 +1234,10 @@
   document.getElementById("devQuickImpossible").addEventListener("click", () => startMatch("ai", { difficulty: 3, humanSide: 1 }));
   document.getElementById("devTestWinFw").addEventListener("click", () => window.CaroFireworks.launch("🎆 LÊN HẠNG THẦN CỜ! 🎆", "+320 Elo • +250 🪙", false));
   document.getElementById("devTestTop1Fw").addEventListener("click", () => { window.CaroFireworks.launch("👑 KỶ LỤC #1 THẾ GIỚI! 🎆", "Vô địch Bảng Xếp Hạng Toàn Cầu!", true); window.CaroVoice.speak("win"); });
-  document.getElementById("devVoiceThreat").addEventListener("click", () => window.CaroVoice.speak("threat"));
-  document.getElementById("devVoiceBlock").addEventListener("click", () => window.CaroVoice.speak("block"));
-  document.getElementById("devVoiceTaunt").addEventListener("click", () => window.CaroVoice.speak("taunt"));
-  document.getElementById("devVoiceLose").addEventListener("click", () => window.CaroVoice.speak("lose"));
+  document.getElementById("devVoiceThreat").addEventListener("click", () => window.CaroVoice.speak("threat", true));
+  document.getElementById("devVoiceBlock").addEventListener("click", () => window.CaroVoice.speak("block", true));
+  document.getElementById("devVoiceTaunt").addEventListener("click", () => window.CaroVoice.speak("taunt", true));
+  document.getElementById("devVoiceLose").addEventListener("click", () => window.CaroVoice.speak("lose", true));
   document.querySelectorAll("[data-wpreview]").forEach(b => b.addEventListener("click", () => window.CaroWeather.setPreview(Number(b.dataset.wpreview))));
 
   // Automated Grandmaster AI Tactical Benchmark Test!

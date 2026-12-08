@@ -188,7 +188,7 @@ h1{font-size:24px;font-weight:800;letter-spacing:0.4px;margin-bottom:6px;backgro
     <img class="icon" src="./icon-512.png" alt="CARO MASTER" />
     <div><span class="badge badge-ios">🍎 BẢN TEST iPHONE / iPAD (iOS)</span></div>
     <h1>CARO MASTER</h1>
-    <p class="sub">Cờ Caro Thần Đạo • AI Cực Khó Thần Cờ v4.3 • Đấu Online Toàn Cầu 2 Người • Song ngữ Việt / Anh</p>
+    <p class="sub">Cờ Caro Thần Đạo • AI Cực Khó Thần Cờ v4.3 • 4 Bình Luận Viên (58 câu thoại) • Đấu Online Toàn Cầu</p>
     <a class="btn btn-primary" href="./index.html">▶ MỞ GAME CHƠI NGAY</a>
     <div class="steps">
       <b>📲 Cách cài icon ra Màn Hình Chính iPhone (chơi toàn màn hình như App Store):</b><br/>
@@ -215,8 +215,8 @@ h1{font-size:24px;font-weight:800;letter-spacing:0.4px;margin-bottom:6px;backgro
     <img class="icon" src="./icon-512.png" alt="CARO MASTER" />
     <div><span class="badge badge-and">🤖 BẢN TEST ANDROID (.APK CHÍNH THỨC)</span></div>
     <h1>CARO MASTER</h1>
-    <p class="sub">Cờ Caro Thần Đạo • AI Cực Khó Thần Cờ v4.3 • Đấu Online Toàn Cầu 2 Người • Song ngữ Việt / Anh</p>
-    <a class="btn btn-green" href="{apk_url}">⬇️ TẢI FILE CÀI ANDROID (.APK — 4.4 MB)</a>
+    <p class="sub">Cờ Caro Thần Đạo • AI Cực Khó Thần Cờ v4.3 • 4 Bình Luận Viên (58 câu thoại) • Đấu Online Toàn Cầu</p>
+    <a class="btn btn-green" href="{apk_url}">⬇️ TẢI FILE CÀI ANDROID (.APK MỚI NHẤT)</a>
     <a class="btn btn-sec" href="./index.html">🌐 Hoặc Chơi Ngay Trên Web (Không Cần Cài)</a>
     <div class="steps">
       <b>⚡ Cách cài file .APK trong 10 giây:</b><br/>
