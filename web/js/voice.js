@@ -34,7 +34,7 @@ window.CaroVoice = (function () {
     threat: [
       "Á à, dính bẫy rồi nha! Nước đôi kìa, đỡ bằng niềm tin đi!",
       "Coi chừng nha, sắp đi bụi tới nơi rồi đó!",
-      "Ối giời ơi lộ sơ hở rồi, để Thần Cờ chiếu bí cho coi!",
+      "Ối giời ơi lộ sơ hở rồi, để Thần Cờ nối năm quân cho coi!",
       "Nước này gắt à nha, suy nghĩ kỹ kẻo toang bây giờ!",
       "Báo động đỏ! Thế cờ đang nguy kịch lắm rồi đó bạn ơi!",
       "Căng như dây đàn! Một nước sai nữa là bay màu ngay lập tức!",
@@ -129,7 +129,7 @@ window.CaroVoice = (function () {
     threat: [
       "Aha, walked right into the trap! Double threat incoming!",
       "Watch out! One wrong move and it is game over!",
-      "Ooh, massive opening spotted! Checkmate vibes right here!",
+      "Ooh, massive opening spotted! Five in a row incoming!",
       "Red alert! Your board is in serious danger right now!",
       "Spicy pressure! Better calculate carefully before you drop!",
       "The pincer trap is closing in! Can you find the escape?",
@@ -158,7 +158,7 @@ window.CaroVoice = (function () {
       "Masterclass offense! Weaving a deadly net right there!",
       "What a combo setup! The opponent is sweating bullets!",
       "Bold move! Seizing the initiative like a pro!",
-      "Genius tactic! One step closer to checkmate!",
+      "Genius tactic! One step closer to five in a row!",
       "Unleashing pure fire! That line looks dangerous!",
       "Grandmaster vision! Relentless attacking tempo!"
     ],
@@ -187,7 +187,7 @@ window.CaroVoice = (function () {
       "Victory! Teach me your secret moves right now!",
       "Flawless win! Pop the fireworks, champion!",
       "What a masterpiece! Pure tactical domination!",
-      "Checkmate in style! Nobody can stop you today!",
+      "Five in a row in style! Nobody can stop you today!",
       "Bow down to the new Caro sovereign! Incredible game!",
       "Stunning victory! That final blow was pure cinema!",
       "Unbelievable win! You just conquered the board!"
@@ -719,7 +719,7 @@ window.CaroVoice = (function () {
 
     if (!settings || settings.sfx !== false) {
       const folder = voiceMeta.audioDir || voiceMeta.id;
-      const url = `audio/${folder}/${cat}_${safeIdx}.mp3?v=58`;
+      const url = `audio/${folder}/${cat}_${safeIdx}.mp3?v=59`;
       playSculptedAudio(url, voiceMeta);
     }
     return { idx: safeIdx, text, lang, voice: voiceMeta.id, voiceName: voiceMeta.name, rate: voiceMeta.rate };

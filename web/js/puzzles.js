@@ -7,7 +7,7 @@ window.CaroPuzzles = (function () {
     "titleVi": "Song Tứ Tranh Tiên (2 Nước)",
     "titleEn": "Double-Four Duel (2 Moves)",
     "hintVi": "O đang treo 3 thoáng! Tìm giao điểm tạo Song Tứ (4-4) buộc O chặn 1 đầu rồi kết liễu nước 2!",
-    "hintEn": "O has an open-3! Strike the 4-4 intersection, force O to block, then mate on move 2!",
+    "hintEn": "O has an open-3! Strike the 4-4 intersection, force O to block, then score 5-in-a-row on move 2!",
     "maxMoves": 2,
     "reward": 40,
     "x": [
@@ -201,8 +201,8 @@ window.CaroPuzzles = (function () {
     "id": 4,
     "titleVi": "Liên Hoàn Nhị Tứ — VCF (3 Nước)",
     "titleEn": "2-Step Forced VCF (3 Moves)",
-    "hintVi": "Đánh qua lại 3 nước (6 lượt): Ép nước 4 dọc trước buộc O đỡ rồi nối ngang tạo Song Tứ chiếu bí!",
-    "hintEn": "6-ply VCF: Force a vertical 4 first, then strike horizontally for double-four checkmate!",
+    "hintVi": "Đánh qua lại 3 nước (6 lượt): Ép nước 4 dọc trước buộc O đỡ rồi nối ngang tạo Song Tứ ăn 5 quân!",
+    "hintEn": "6-ply VCF: Force a vertical 4 first, then strike horizontally for five-in-a-row win!",
     "maxMoves": 3,
     "reward": 70,
     "x": [
@@ -351,8 +351,8 @@ window.CaroPuzzles = (function () {
     "id": 6,
     "titleVi": "Hồi Mã Thương Phản Sát (3 Nước)",
     "titleEn": "Parry & Riposte VCF (3 Moves)",
-    "hintVi": "O đang có 4 quân sắp thắng! Chặn đúng tử huyệt để ép ngược O chặn 2 nhịp liên tiếp rồi chiếu bí!",
-    "hintEn": "O threatens 5! Parry O's lethal square to ignite a 2-step counter-VCF checkmate!",
+    "hintVi": "O đang có 4 quân sắp thắng! Chặn đúng tử huyệt để ép ngược O chặn 2 nhịp liên tiếp rồi ăn 5 quân!",
+    "hintEn": "O threatens 5! Parry O's lethal square to ignite a 2-step counter-VCF 5-in-a-row win!",
     "maxMoves": 3,
     "reward": 85,
     "x": [
@@ -522,7 +522,7 @@ window.CaroPuzzles = (function () {
     "titleVi": "Cầu Đứt Quãng (4 Nước)",
     "titleEn": "Broken-Four Bridge (4 Moves)",
     "hintVi": "Đánh qua lại 4 nước (8 lượt): Khai thác chuỗi nước 4 đứt quãng (XX_XX) ép O chạy theo từng nhịp!",
-    "hintEn": "8-ply broken-4 chain: Force O with consecutive XX_XX gaps until double-four mate!",
+    "hintEn": "8-ply broken-4 chain: Force O with consecutive XX_XX gaps until five-in-a-row win!",
     "maxMoves": 4,
     "reward": 100,
     "x": [
@@ -704,7 +704,7 @@ window.CaroPuzzles = (function () {
     "titleVi": "Hỏa Công Xích Bích (4 Nước)",
     "titleEn": "Red Cliffs Crossfire (4 Moves)",
     "hintVi": "Đánh qua lại 4 nước (8 lượt): Khơi mào bằng đòn chéo Xích Bích rồi nối chuỗi 4 ngang-dọc thiêu rụi O!",
-    "hintEn": "8-ply crossfire: Ignite on the diagonal, then chain horizontal & vertical 4s to double-four mate!",
+    "hintEn": "8-ply crossfire: Ignite on the diagonal, then chain horizontal & vertical 4s to five-in-a-row win!",
     "maxMoves": 4,
     "reward": 120,
     "x": [
@@ -792,8 +792,8 @@ window.CaroPuzzles = (function () {
     "id": 11,
     "titleVi": "Tứ Liên Hoàn Phá Trận (5 Nước)",
     "titleEn": "Quadruple-Four Chain (5 Moves)",
-    "hintVi": "Siêu phẩm 5 nước (10 lượt đánh qua lại): Liên hoàn 4 nước 4 đứt quãng nối hộp chiếu bí tuyệt đối!",
-    "hintEn": "10-ply masterpiece: Chain 4 consecutive broken-4 forces around the box to double-4 mate!",
+    "hintVi": "Siêu phẩm 5 nước (10 lượt đánh qua lại): Liên hoàn 4 nước 4 đứt quãng nối hộp nối 5 quân thắng tuyệt đối!",
+    "hintEn": "10-ply masterpiece: Chain 4 consecutive broken-4 forces around the box to five-in-a-row win!",
     "maxMoves": 5,
     "reward": 135,
     "x": [

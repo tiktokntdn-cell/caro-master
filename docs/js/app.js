@@ -678,8 +678,8 @@
       const pTitle = cleanPuzzleTitle(isEn ? activePuzzle.titleEn : activePuzzle.titleVi);
       document.getElementById("puzzleTitleHud").textContent = `🎲 #${activePuzzle.id} • ${pTitle} (${isEn ? "Unlimited ∞" : "Tự do ∞"})`;
       document.getElementById("puzzleHintHud").textContent = isEn
-        ? "Random endgame vs Caro God AI — NO move limit! Battle until checkmate!"
-        : "Thế cờ ngẫu nhiên đấu Thần Cờ — KHÔNG giới hạn lượt! Đánh tới khi thắng mới thôi!";
+        ? "Random endgame vs Caro God AI — NO move limit! Battle until five in a row!"
+        : "Thế cờ ngẫu nhiên đấu Thần Cờ — KHÔNG giới hạn lượt! Đánh tới khi nối 5 quân thắng mới thôi!";
     }
 
     navigateTo("gameplay");
