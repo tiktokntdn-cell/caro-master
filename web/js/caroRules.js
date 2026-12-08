@@ -74,5 +74,47 @@ window.CaroRules = (function () {
     return "normal";
   }
 
-  return { DIRS, idx, inBounds, checkWinAt, isBoardFull, analyzeMoveEvent };
+  function hasImmediateWin(board, player, blockTwoEnds, N) {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        if (board[y * N + x] !== 0) continue;
+        // Quick neighbor check
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (inBounds(nx, ny, N) && board[ny * N + nx] === player) { near = true; break; }
+          }
+        }
+        if (!near) continue;
+        board[y * N + x] = player;
+        const won = !!checkWinAt(board, x, y, blockTwoEnds, N);
+        board[y * N + x] = 0;
+        if (won) return true;
+      }
+    }
+    return false;
+  }
+
+  function hasOpenThree(board, player, N) {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        if (board[y * N + x] !== player) continue;
+        for (const [dx, dy] of DIRS) {
+          const px = x - dx, py = y - dy;
+          if (inBounds(px, py, N) && board[py * N + px] === player) continue;
+          const openBefore = inBounds(px, py, N) && board[py * N + px] === 0;
+          if (!openBefore) continue;
+          let cnt = 1;
+          let nx = x + dx, ny = y + dy;
+          while (inBounds(nx, ny, N) && board[ny * N + nx] === player) { cnt++; nx += dx; ny += dy; }
+          const openAfter = inBounds(nx, ny, N) && board[ny * N + nx] === 0;
+          if (cnt === 3 && openAfter) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  return { DIRS, idx, inBounds, checkWinAt, isBoardFull, analyzeMoveEvent, hasImmediateWin, hasOpenThree };
 })();

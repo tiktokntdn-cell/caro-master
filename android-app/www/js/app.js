@@ -428,18 +428,34 @@
       return true;
     }
 
-    // Tactical voice commentary!
+    // Tactical & Savage "Mỏ Hỗn" Voice Commentary!
     const ev = window.CaroRules.analyzeMoveEvent(board, x, y, p, N);
-    const isAiTurnJustPlayed = (mode === "ai" && p !== humanSide);
-    if (ev === "double_threat" || ev === "four") {
-      window.CaroAudio.playThreatAlert();
-      if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
-      else window.CaroVoice.speak("attack");
-    } else if (ev === "clutch_block" && !isAiTurnJustPlayed) {
-      window.CaroVoice.speak("block");
-    } else if (ev === "open_three" && moveHistory.length > 4) {
-      if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
-      else window.CaroVoice.speak("attack");
+    const isAiTurnJustPlayed = (mode === "ai" && p !== humanSide) || (mode === "puzzle" && p === 2);
+    const aiSideNow = mode === "puzzle" ? 2 : (humanSide === 1 ? 2 : 1);
+    let spokeBlunder = false;
+
+    // Auto-detect Player Blunder ("đánh ngu / bỏ chặn 4 hoặc bỏ lỡ 3 thoáng của AI") -> Mỏ Hỗn cà khịa ngay!
+    if ((mode === "ai" || mode === "puzzle") && !isAiTurnJustPlayed) {
+      const missedFour = window.CaroRules.hasImmediateWin(board, aiSideNow, blockTwoEnds, N);
+      const ignoredOpen3 = !missedFour && ev !== "four" && ev !== "double_threat" && window.CaroRules.hasOpenThree(board, aiSideNow, N);
+      if (missedFour || ignoredOpen3) {
+        window.CaroAudio.playThreatAlert();
+        window.CaroVoice.speak("blunder", true);
+        spokeBlunder = true;
+      }
+    }
+
+    if (!spokeBlunder) {
+      if (ev === "double_threat" || ev === "four") {
+        window.CaroAudio.playThreatAlert();
+        if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
+        else window.CaroVoice.speak("attack");
+      } else if (ev === "clutch_block" && !isAiTurnJustPlayed) {
+        window.CaroVoice.speak("block");
+      } else if (ev === "open_three" && moveHistory.length > 4) {
+        if (isAiTurnJustPlayed) window.CaroVoice.speak("threat");
+        else window.CaroVoice.speak("attack");
+      }
     }
 
     // Switch turn
@@ -447,15 +463,18 @@
     turnTimeLeft = 20.0;
     updateGameplayHud();
 
-    // Puzzle move limit check
+    // Puzzle move counter & limit check (real multi-move back-and-forth endgame!)
     if (mode === "puzzle" && activePuzzle && p === 1) {
       puzzleMovesUsed++;
+      const isEn = window.CaroI18n.getLang() === "en";
+      const pTitle = isEn ? activePuzzle.titleEn : activePuzzle.titleVi;
+      const hudT = document.getElementById("puzzleTitleHud");
+      if (hudT) hudT.textContent = `#${activePuzzle.id} • ${pTitle} (${puzzleMovesUsed}/${activePuzzle.maxMoves})`;
       if (puzzleMovesUsed >= activePuzzle.maxMoves) {
-        // Still allow AI 1 reply if puzzle allows >1 moves, else fail immediately on maxMoves reached without winning
         gameOver = true;
         window.CaroAudio.playLoseTone();
-        window.CaroVoice.speak("lose");
-        showResultModal("lose", "Chưa đúng nước chiếu bí! Thử lại nhé!", false);
+        window.CaroVoice.speak("blunder", true);
+        showResultModal("lose", isEn ? `Out of ${activePuzzle.maxMoves} moves! Try the forcing chain again!` : `Hết ${activePuzzle.maxMoves} nước chiếu bí rồi! Thử tính lại chuỗi ép nhé!`, false);
         return true;
       }
     }
@@ -471,8 +490,8 @@
     if (gameOver) return;
     aiThinking = true;
     updateGameplayHud();
-    const diff = mode === "puzzle" ? 2 : aiDifficulty;
-    const minDelay = mode === "puzzle" ? 240 : 280;
+    const diff = mode === "puzzle" ? 3 : aiDifficulty; // Puzzle Boss uses full Thần Cờ v4.3!
+    const minDelay = mode === "puzzle" ? 260 : 280;
     const tStart = performance.now();
     const move = await askAI(board, N, currentTurn, diff, blockTwoEnds);
     const elapsed = performance.now() - tStart;
@@ -550,7 +569,9 @@
       showResultModal("win", `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
     } else if (outcome === "lose") {
       window.CaroAudio.playLoseTone();
-      window.CaroVoice.speak("lose");
+      // Thua sớm (<= 16 tổng nước đi, tức dưới 8 lượt mỗi bên) -> Mỏ Hỗn cà khịa cực nhức nhói!
+      const isQuickWipeout = moveHistory.length <= 16;
+      window.CaroVoice.speak(isQuickWipeout ? "quick_lose" : "lose", true);
       showResultModal("lose", `${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
     } else {
       showResultModal("draw", `+${rec.eloDelta} Elo • +${rec.coinsEarned} 🪙`, false);
@@ -624,7 +645,7 @@
       document.getElementById("lblPlayerOName").textContent = "🧩 Boss";
       document.getElementById("lblModeBadge").textContent = `PUZZLE #${activePuzzle.id}`;
       document.getElementById("puzzleHintBar").classList.remove("hidden");
-      document.getElementById("puzzleTitleHud").textContent = `#${activePuzzle.id} • ${isEn ? activePuzzle.titleEn : activePuzzle.titleVi}`;
+      document.getElementById("puzzleTitleHud").textContent = `#${activePuzzle.id} • ${isEn ? activePuzzle.titleEn : activePuzzle.titleVi} (0/${activePuzzle.maxMoves})`;
       document.getElementById("puzzleHintHud").textContent = isEn ? activePuzzle.hintEn : activePuzzle.hintVi;
     }
 
@@ -1238,6 +1259,10 @@
   document.getElementById("devVoiceBlock").addEventListener("click", () => window.CaroVoice.speak("block", true));
   document.getElementById("devVoiceTaunt").addEventListener("click", () => window.CaroVoice.speak("taunt", true));
   document.getElementById("devVoiceLose").addEventListener("click", () => window.CaroVoice.speak("lose", true));
+  const bBlunder = document.getElementById("devVoiceBlunder");
+  if (bBlunder) bBlunder.addEventListener("click", () => window.CaroVoice.speak("blunder", true));
+  const bQLose = document.getElementById("devVoiceQuickLose");
+  if (bQLose) bQLose.addEventListener("click", () => window.CaroVoice.speak("quick_lose", true));
   document.querySelectorAll("[data-wpreview]").forEach(b => b.addEventListener("click", () => window.CaroWeather.setPreview(Number(b.dataset.wpreview))));
 
   // Automated Grandmaster AI Tactical Benchmark Test!
