@@ -1,30 +1,35 @@
-// Global Cross-Country Online 2-Player Multiplayer (WebRTC P2P via PeerJS — 0đ server cost!)
-// Supports:
-// 1. 🌍 Global Quick Match (1-tap auto-matchmaking with ANY online player worldwide, regardless of country!)
-// 2. ⚡ Instant 4-digit Private Room Code + 1-tap Share Invite Link (?join=XXXX)
-// 3. Live Board Auto-Expansion Sync + Live Voiced Taunts + Rematch!
+// Global Cross-Country Online Lobby & 2-Player P2P Multiplayer (WebRTC via PeerJS — 0đ server!)
+// Clean ZingPlay-style Global Lobby:
+// 1. ⚡ Create Open Room -> claims a public slot (#01..#12) & enters "Waiting for Opponent" state (NO codes, NO links!)
+// 2. 🏟️ Live Open Rooms List -> scans all public slots in parallel; tap any open room -> battle immediately!
+// 3. Real-time Move Sync + Voiced Taunts + Rematch!
 window.CaroOnline = (function () {
-  const ROOM_PREFIX = "caromaster-room-";
-  const LOBBY_SLOTS = [
-    "caromaster-global-match-slot-1",
-    "caromaster-global-match-slot-2",
-    "caromaster-global-match-slot-3"
-  ];
+  const LOBBY_PREFIX = "caromaster-lobby-room-";
+  const MAX_SLOTS = 12;
 
   let peer = null;
   let conn = null;
+  let scannerPeer = null;
+  let activeSlot = 0;
   let roomCode = "";
   let mySide = 1; // Host = 1 (X), Guest = 2 (O)
-  let opponent = { name: "Global Player", country: "US" };
+  let opponent = { name: "Global Player", country: "US", elo: 1200 };
   let callbacks = {};
-  let searchingQuick = false;
+  let waitingAsHost = false;
 
-  function randomCode4() {
-    return String(1000 + Math.floor(Math.random() * 9000));
+  function pad2(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
+  function stopScanner() {
+    try { if (scannerPeer) scannerPeer.destroy(); } catch (e) {}
+    scannerPeer = null;
   }
 
   function cleanup() {
-    searchingQuick = false;
+    waitingAsHost = false;
+    activeSlot = 0;
+    stopScanner();
     try { if (conn) conn.close(); } catch (e) {}
     try { if (peer) peer.destroy(); } catch (e) {}
     conn = null;
@@ -32,33 +37,11 @@ window.CaroOnline = (function () {
     roomCode = "";
   }
 
-  function bindConn(c, myProfile, blockTwoEnds, boardSize) {
+  function bindGameChannel(c, myProfile, blockTwoEnds, boardSize) {
     conn = c;
-    c.on("open", () => {
-      searchingQuick = false;
-      c.send({
-        type: "hello",
-        name: myProfile.name || "Player",
-        country: myProfile.country || "VN",
-        blockTwoEnds: !!blockTwoEnds,
-        boardSize: boardSize || 24
-      });
-    });
     c.on("data", (msg) => {
       if (!msg || typeof msg !== "object") return;
-      if (msg.type === "hello") {
-        opponent = { name: msg.name || "Opponent", country: msg.country || "US" };
-        // Host rule & boardSize take precedence; if we are guest use host's settings
-        if (callbacks.onConnected) {
-          callbacks.onConnected({
-            mySide,
-            opponent,
-            blockTwoEnds: mySide === 2 ? !!msg.blockTwoEnds : !!blockTwoEnds,
-            boardSize: mySide === 2 ? (msg.boardSize || 24) : (boardSize || 24),
-            roomCode: roomCode || "GLOBAL"
-          });
-        }
-      } else if (msg.type === "move") {
+      if (msg.type === "move") {
         if (callbacks.onRemoteMove) callbacks.onRemoteMove(msg.x, msg.y);
       } else if (msg.type === "taunt") {
         if (callbacks.onRemoteTaunt) callbacks.onRemoteTaunt(msg.idx, msg.lang, opponent.name);
@@ -74,119 +57,260 @@ window.CaroOnline = (function () {
     });
   }
 
-  // 🌍 1-Tap Global Quick Match:
-  // Tries to claim global lobby slot 1..3 as host; if slot is ALREADY occupied by another waiting player worldwide,
-  // immediately connects to them and starts the cross-country match in < 1 second!
-  function quickMatchGlobal(myProfile, blockTwoEnds, boardSize, cb) {
-    cleanup();
-    callbacks = cb || {};
-    if (typeof window.Peer === "undefined") {
-      if (callbacks.onError) callbacks.onError("Cần có kết nối Internet để ghép trận Online.");
-      return;
-    }
-    searchingQuick = true;
-    roomCode = "GLOBAL";
-    if (callbacks.onStatus) callbacks.onStatus("🌍 Đang tìm đối thủ Online trên toàn cầu...");
-
-    let slotIdx = 0;
-
-    function tryClaimOrJoin() {
-      if (!searchingQuick) return;
-      const slotId = LOBBY_SLOTS[slotIdx % LOBBY_SLOTS.length];
-      const hostPeer = new window.Peer(slotId);
-      let settled = false;
-
-      hostPeer.on("open", () => {
-        if (!searchingQuick) { hostPeer.destroy(); return; }
-        // No one was waiting in this slot -> we wait here as Host (X) for the very next global player!
-        settled = true;
-        peer = hostPeer;
-        mySide = 1;
-        if (callbacks.onStatus) callbacks.onStatus("🌍 Đang mở sảnh toàn cầu — Chờ người chơi bất kỳ quốc gia nào vào ghép...");
-      });
-
-      hostPeer.on("connection", (incoming) => {
-        // Matched with an incoming global player!
-        bindConn(incoming, myProfile, blockTwoEnds, boardSize);
-      });
-
-      hostPeer.on("error", (err) => {
-        if (settled || !searchingQuick) return;
-        const errType = err && err.type ? err.type : "";
-        if (errType === "unavailable-id") {
-          // Someone worldwide is ALREADY waiting in this slot -> connect as Guest (O) immediately!
-          settled = true;
-          try { hostPeer.destroy(); } catch (e) {}
-          mySide = 2;
-          if (callbacks.onStatus) callbacks.onStatus("⚡ Đã tìm thấy đối thủ toàn cầu! Đang kết nối...");
-          peer = new window.Peer();
-          peer.on("open", () => {
-            const c = peer.connect(slotId, { reliable: true });
-            bindConn(c, myProfile, blockTwoEnds, boardSize);
-            // If that host already left/timed out within 5s, retry next slot!
-            setTimeout(() => {
-              if (searchingQuick && (!conn || !conn.open)) {
-                try { peer.destroy(); } catch (e) {}
-                slotIdx++;
-                tryClaimOrJoin();
-              }
-            }, 5000);
-          });
-          peer.on("error", () => {
-            if (searchingQuick) { slotIdx++; tryClaimOrJoin(); }
-          });
-        } else {
-          if (callbacks.onError) callbacks.onError(err.message || "Lỗi kết nối mạng Online.");
-        }
-      });
-    }
-
-    tryClaimOrJoin();
-  }
-
-  // ⚡ Short 4-digit Private Room (works across ALL countries!)
-  function createRoom(myProfile, blockTwoEnds, boardSize, cb) {
+  // ⚡ Create a public open room in the global lobby (#01..#12) & wait for any opponent to join!
+  function createOpenRoom(myProfile, myElo, blockTwoEnds, boardSize, cb) {
     cleanup();
     callbacks = cb || {};
     if (typeof window.Peer === "undefined") {
       if (callbacks.onError) callbacks.onError("Cần có kết nối Internet để tạo phòng Online.");
       return;
     }
+    waitingAsHost = true;
     mySide = 1;
-    roomCode = randomCode4();
-    peer = new window.Peer(ROOM_PREFIX + roomCode);
-    peer.on("open", () => {
-      if (callbacks.onRoomCreated) callbacks.onRoomCreated(roomCode);
-    });
-    peer.on("connection", (incoming) => {
-      bindConn(incoming, myProfile, blockTwoEnds, boardSize);
-    });
-    peer.on("error", (err) => {
-      if (callbacks.onError) callbacks.onError(err.message || String(err));
-    });
+    let trySlot = 1;
+
+    function claimNextSlot() {
+      if (!waitingAsHost) return;
+      if (trySlot > MAX_SLOTS) {
+        waitingAsHost = false;
+        if (callbacks.onError) callbacks.onError("Sảnh hiện đang đông (12/12 phòng). Hãy chọn 1 phòng trống bên dưới để vào chiến!");
+        return;
+      }
+      const slot = trySlot;
+      const slotId = LOBBY_PREFIX + pad2(slot);
+      const p = new window.Peer(slotId);
+      let settled = false;
+
+      p.on("open", () => {
+        if (!waitingAsHost) { try { p.destroy(); } catch (e) {} return; }
+        settled = true;
+        peer = p;
+        activeSlot = slot;
+        roomCode = pad2(slot);
+        if (callbacks.onRoomWaiting) {
+          callbacks.onRoomWaiting({
+            slot,
+            code: roomCode,
+            hostName: myProfile.name || "Kỳ Thủ",
+            hostCountry: myProfile.country || "VN",
+            hostElo: myElo || 1200,
+            blockTwoEnds: !!blockTwoEnds,
+            boardSize: boardSize || 24
+          });
+        }
+      });
+
+      p.on("connection", (incoming) => {
+        incoming.on("data", (msg) => {
+          if (!msg || typeof msg !== "object") return;
+          // 1. Lobby scanner probing room metadata
+          if (msg.type === "probe") {
+            try {
+              incoming.send({
+                type: "room_info",
+                slot,
+                code: pad2(slot),
+                hostName: myProfile.name || "Kỳ Thủ",
+                hostCountry: myProfile.country || "VN",
+                hostElo: myElo || 1200,
+                blockTwoEnds: !!blockTwoEnds,
+                boardSize: boardSize || 24,
+                busy: !!(conn && conn.open)
+              });
+              setTimeout(() => { try { incoming.close(); } catch (e) {} }, 250);
+            } catch (e) {}
+            return;
+          }
+          // 2. Real player tapping "Vào Chiến" on this room!
+          if (msg.type === "join") {
+            if (conn && conn.open) {
+              try {
+                incoming.send({ type: "full" });
+                setTimeout(() => { try { incoming.close(); } catch (e) {} }, 250);
+              } catch (e) {}
+              return;
+            }
+            waitingAsHost = false;
+            opponent = {
+              name: msg.name || "Global Player",
+              country: msg.country || "US",
+              elo: msg.elo || 1200
+            };
+            bindGameChannel(incoming, myProfile, blockTwoEnds, boardSize);
+            try {
+              incoming.send({
+                type: "start",
+                hostName: myProfile.name || "Kỳ Thủ",
+                hostCountry: myProfile.country || "VN",
+                hostElo: myElo || 1200,
+                blockTwoEnds: !!blockTwoEnds,
+                boardSize: boardSize || 24,
+                code: pad2(slot)
+              });
+            } catch (e) {}
+            if (callbacks.onConnected) {
+              callbacks.onConnected({
+                mySide: 1,
+                opponent,
+                blockTwoEnds: !!blockTwoEnds,
+                boardSize: boardSize || 24,
+                roomCode: pad2(slot)
+              });
+            }
+          }
+        });
+      });
+
+      p.on("error", (err) => {
+        if (settled || !waitingAsHost) return;
+        const errType = err && err.type ? err.type : "";
+        if (errType === "unavailable-id") {
+          settled = true;
+          try { p.destroy(); } catch (e) {}
+          trySlot++;
+          claimNextSlot();
+        } else {
+          settled = true;
+          waitingAsHost = false;
+          try { p.destroy(); } catch (e) {}
+          if (callbacks.onError) callbacks.onError(err.message || "Không thể kết nối sảnh Online.");
+        }
+      });
+    }
+
+    claimNextSlot();
   }
 
-  function joinRoom(code, myProfile, cb) {
-    cleanup();
-    callbacks = cb || {};
-    const clean = String(code || "").replace(/\D/g, "").slice(0, 6);
-    if (clean.length < 4) {
-      if (callbacks.onError) callbacks.onError("Vui lòng nhập mã phòng 4 chữ số!");
+  // 🏟️ Scan all public global lobby slots (#01..#12) to discover REAL waiting players worldwide!
+  function scanOpenRooms(onResult) {
+    stopScanner();
+    if (typeof window.Peer === "undefined") {
+      if (onResult) onResult([]);
       return;
     }
+    const found = [];
+    const seen = new Set();
+    let finished = false;
+    const sp = new window.Peer();
+    scannerPeer = sp;
+
+    function done() {
+      if (finished) return;
+      finished = true;
+      stopScanner();
+      found.sort((a, b) => (a.busy === b.busy ? a.slot - b.slot : (a.busy ? 1 : -1)));
+      if (onResult) onResult(found);
+    }
+
+    const masterTimer = setTimeout(done, 2300);
+
+    sp.on("open", () => {
+      for (let s = 1; s <= MAX_SLOTS; s++) {
+        if (s === activeSlot) continue;
+        try {
+          const c = sp.connect(LOBBY_PREFIX + pad2(s), { reliable: true });
+          c.on("open", () => {
+            try { c.send({ type: "probe" }); } catch (e) {}
+          });
+          c.on("data", (msg) => {
+            if (msg && msg.type === "room_info" && !seen.has(msg.slot)) {
+              seen.add(msg.slot);
+              found.push({
+                slot: msg.slot,
+                code: msg.code || pad2(msg.slot),
+                hostName: msg.hostName || "Global Player",
+                hostCountry: msg.hostCountry || "US",
+                hostElo: msg.hostElo || 1200,
+                blockTwoEnds: !!msg.blockTwoEnds,
+                boardSize: msg.boardSize || 24,
+                busy: !!msg.busy,
+                isReal: true
+              });
+              try { c.close(); } catch (e) {}
+            }
+          });
+          c.on("error", () => {});
+        } catch (e) {}
+      }
+    });
+
+    sp.on("error", () => {});
+  }
+
+  // ⚔️ Tap any real open room -> join & start battling immediately!
+  function joinOpenRoom(slotNum, myProfile, myElo, cb) {
+    cleanup();
+    callbacks = cb || {};
     if (typeof window.Peer === "undefined") {
       if (callbacks.onError) callbacks.onError("Cần có kết nối Internet để vào phòng Online.");
       return;
     }
     mySide = 2;
-    roomCode = clean;
+    roomCode = pad2(slotNum);
+    const targetId = LOBBY_PREFIX + roomCode;
     peer = new window.Peer();
+    let started = false;
+
+    const timeout = setTimeout(() => {
+      if (!started) {
+        cleanup();
+        if (callbacks.onError) callbacks.onError("Phòng này không còn trống. Hãy chọn phòng khác!");
+      }
+    }, 5500);
+
     peer.on("open", () => {
-      const c = peer.connect(ROOM_PREFIX + clean, { reliable: true });
-      bindConn(c, myProfile, false, 24);
+      const c = peer.connect(targetId, { reliable: true });
+      c.on("open", () => {
+        c.send({
+          type: "join",
+          name: myProfile.name || "Kỳ Thủ",
+          country: myProfile.country || "VN",
+          elo: myElo || 1200
+        });
+      });
+      c.on("data", (msg) => {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "full") {
+          clearTimeout(timeout);
+          cleanup();
+          if (callbacks.onError) callbacks.onError("Phòng này vừa có người vào! Chọn phòng trống khác nhé!");
+          return;
+        }
+        if (msg.type === "start" && !started) {
+          started = true;
+          clearTimeout(timeout);
+          opponent = {
+            name: msg.hostName || "Host",
+            country: msg.hostCountry || "VN",
+            elo: msg.hostElo || 1200
+          };
+          bindGameChannel(c, myProfile, !!msg.blockTwoEnds, msg.boardSize || 24);
+          if (callbacks.onConnected) {
+            callbacks.onConnected({
+              mySide: 2,
+              opponent,
+              blockTwoEnds: !!msg.blockTwoEnds,
+              boardSize: msg.boardSize || 24,
+              roomCode
+            });
+          }
+        }
+      });
+      c.on("error", () => {
+        if (!started) {
+          clearTimeout(timeout);
+          cleanup();
+          if (callbacks.onError) callbacks.onError("Không thể vào phòng này. Hãy bấm Làm mới chọn phòng khác!");
+        }
+      });
     });
-    peer.on("error", (err) => {
-      if (callbacks.onError) callbacks.onError(err.message || "Không tìm thấy phòng!");
+
+    peer.on("error", () => {
+      if (!started) {
+        clearTimeout(timeout);
+        cleanup();
+        if (callbacks.onError) callbacks.onError("Lỗi kết nối phòng Online.");
+      }
     });
   }
 
@@ -204,9 +328,11 @@ window.CaroOnline = (function () {
   }
 
   return {
-    quickMatchGlobal, createRoom, joinRoom, sendMove, sendTaunt, sendRematch, cleanup, isConnected,
+    createOpenRoom, scanOpenRooms, joinOpenRoom,
+    sendMove, sendTaunt, sendRematch, cleanup, stopScanner, isConnected,
     get mySide() { return mySide; },
     get opponent() { return opponent; },
-    get roomCode() { return roomCode; }
+    get roomCode() { return roomCode; },
+    get isWaiting() { return waitingAsHost; }
   };
 })();

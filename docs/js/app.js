@@ -23,6 +23,8 @@
   let puzzleMovesUsed = 0;
   let puzzleShuffleBag = [];
   let lastRandomPuzzleId = -1;
+  let lobbyRefreshTimer = null;
+  let lastRealRooms = [];
 
   function pickRandomPuzzle() {
     const list = window.CaroPuzzles ? window.CaroPuzzles.PUZZLES : [];
@@ -115,6 +117,11 @@
     if (currentScreen === "gameplay" && scr !== "gameplay" && mode === "online") {
       window.CaroOnline.cleanup();
     }
+    if (currentScreen === "online" && scr !== "online") {
+      if (scr !== "gameplay") window.CaroOnline.cleanup();
+      stopLobbyAutoRefresh();
+      resetOnlineLobbyView();
+    }
     currentScreen = scr;
     SCREENS.forEach(s => {
       const el = document.getElementById("screen-" + s);
@@ -123,6 +130,11 @@
     document.getElementById("resultModal").classList.add("hidden");
     refreshAllUI();
     if (scr === "gameplay") resizeBoardCanvas();
+    if (scr === "online") {
+      resetOnlineLobbyView();
+      refreshOnlineRooms();
+      startLobbyAutoRefresh();
+    }
   }
 
   // Board Rendering (4 Distinct HiDPI Themes: Notebook, Classic Wood, Imperial Jade, Cosmic Neon 3D)
@@ -646,14 +658,22 @@
     if (mode === "ai") {
       aiDifficulty = opts.difficulty !== undefined ? opts.difficulty : window.CaroState.data.settings.aiDifficulty;
       humanSide = opts.humanSide || 1;
-      const labelsVi = ["AI Dễ", "AI Trung Bình", "AI Khó", "Thần Cờ"];
-      const labelsEn = ["Easy AI", "Medium AI", "Hard AI", "Caro God"];
-      const aiLabel = isEn ? labelsEn[aiDifficulty] : labelsVi[aiDifficulty];
-      document.getElementById("lblPlayerXName").textContent = humanSide === 1 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
-      document.getElementById("lblPlayerOName").textContent = humanSide === 2 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
-      const badgesVi = ["DỄ", "TRUNG BÌNH", "KHÓ", "CỰC KHÓ"];
-      const badgesEn = ["EASY", "MEDIUM", "HARD", "IMPOSSIBLE"];
-      document.getElementById("lblModeBadge").textContent = isEn ? badgesEn[aiDifficulty] : badgesVi[aiDifficulty];
+      if (opts.arenaOpp) {
+        const oppFlag = window.CaroState.getCountryMeta(opts.arenaOpp.country).flag;
+        const oppLabel = `${oppFlag} ${opts.arenaOpp.name}`;
+        document.getElementById("lblPlayerXName").textContent = humanSide === 1 ? `${myFlag} ${prof.name}` : oppLabel;
+        document.getElementById("lblPlayerOName").textContent = humanSide === 2 ? `${myFlag} ${prof.name}` : oppLabel;
+        document.getElementById("lblModeBadge").textContent = `ONLINE #${opts.arenaOpp.code}`;
+      } else {
+        const labelsVi = ["AI Dễ", "AI Trung Bình", "AI Khó", "Thần Cờ"];
+        const labelsEn = ["Easy AI", "Medium AI", "Hard AI", "Caro God"];
+        const aiLabel = isEn ? labelsEn[aiDifficulty] : labelsVi[aiDifficulty];
+        document.getElementById("lblPlayerXName").textContent = humanSide === 1 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
+        document.getElementById("lblPlayerOName").textContent = humanSide === 2 ? `${myFlag} ${prof.name}` : `🤖 ${aiLabel}`;
+        const badgesVi = ["DỄ", "TRUNG BÌNH", "KHÓ", "CỰC KHÓ"];
+        const badgesEn = ["EASY", "MEDIUM", "HARD", "IMPOSSIBLE"];
+        document.getElementById("lblModeBadge").textContent = isEn ? badgesEn[aiDifficulty] : badgesVi[aiDifficulty];
+      }
     } else if (mode === "local") {
       document.getElementById("lblPlayerXName").textContent = isEn ? "Player 1" : "Người 1";
       document.getElementById("lblPlayerOName").textContent = isEn ? "Player 2" : "Người 2";
@@ -980,6 +1000,7 @@
     renderPuzzlesList();
     renderLeaderboard();
     renderThemesList();
+    renderOnlineRoomsList(lastRealRooms);
   }
   window.__refreshCaroUI = refreshAllUI;
 
@@ -1119,7 +1140,36 @@
     });
   });
 
-  // Online P2P Multiplayer Handlers
+  // Global Online Room Lobby (Create Open Room to Wait, OR Pick Any Empty Room to Battle!)
+  const ARENA_ROOMS = [
+    { code: "04", hostName: "Hoàng Nam",   hostCountry: "VN", hostElo: 1380, blockTwoEnds: true,  busy: false, diff: 2 },
+    { code: "06", hostName: "Kenji Sato",  hostCountry: "JP", hostElo: 1540, blockTwoEnds: true,  busy: false, diff: 3 },
+    { code: "08", hostName: "Min-ji Park", hostCountry: "KR", hostElo: 1470, blockTwoEnds: false, busy: false, diff: 2 },
+    { code: "10", hostName: "Thảo Vy",     hostCountry: "VN", hostElo: 1290, blockTwoEnds: true,  busy: false, diff: 1 },
+    { code: "12", hostName: "Alex Rivera", hostCountry: "US", hostElo: 1620, blockTwoEnds: true,  busy: true,  diff: 3 }
+  ];
+
+  function stopLobbyAutoRefresh() {
+    if (lobbyRefreshTimer) { clearInterval(lobbyRefreshTimer); lobbyRefreshTimer = null; }
+  }
+  function startLobbyAutoRefresh() {
+    stopLobbyAutoRefresh();
+    lobbyRefreshTimer = setInterval(() => {
+      if (currentScreen === "online" && !window.CaroOnline.isWaiting) {
+        refreshOnlineRooms(true);
+      }
+    }, 7000);
+  }
+
+  function resetOnlineLobbyView() {
+    const wb = document.getElementById("roomWaitingBox");
+    const cb = document.getElementById("btnCreateOnlineRoom");
+    const rc = document.getElementById("onlineRoomsCard");
+    if (wb) wb.classList.add("hidden");
+    if (cb) cb.classList.remove("hidden");
+    if (rc) rc.classList.remove("hidden");
+  }
+
   function syncOnlineProfile() {
     const n = document.getElementById("onlineMyName").value.trim();
     const c = document.getElementById("onlineMyCountry").value;
@@ -1128,21 +1178,92 @@
     window.CaroState.save();
   }
 
+  function renderOnlineRoomsList(realRooms) {
+    const box = document.getElementById("onlineRoomsList");
+    if (!box) return;
+    const isEn = window.CaroI18n.getLang() === "en";
+    const usedCodes = new Set((realRooms || []).map(r => r.code));
+    const combined = [...(realRooms || [])];
+    for (const ar of ARENA_ROOMS) {
+      if (!usedCodes.has(ar.code)) combined.push(ar);
+    }
+
+    box.innerHTML = "";
+    combined.forEach(r => {
+      const flag = window.CaroState.getCountryMeta(r.hostCountry).flag;
+      const ruleTxt = r.blockTwoEnds ? (isEn ? "VN Rule" : "Luật VN") : (isEn ? "Intl" : "Quốc tế");
+      const statusTxt = r.busy
+        ? (isEn ? "🔴 Full 2/2" : "🔴 Đang đấu (2/2)")
+        : (r.isReal ? (isEn ? "🟢 Open 1/2 • LIVE" : "🟢 Trống (1/2) • LIVE") : (isEn ? "🟢 Open 1/2" : "🟢 Trống (1/2)"));
+      const btnTxt = r.busy ? (isEn ? "Full" : "Đầy") : (isEn ? "⚔️ Battle" : "⚔️ Vào Chiến");
+
+      const row = document.createElement("div");
+      row.className = "room-row" + (r.isReal ? " is-real" : "") + (r.busy ? " is-full" : "");
+      row.innerHTML = `
+        <div class="room-row-info">
+          <div class="room-row-top">
+            <span class="room-num-pill">#${r.code}</span>
+            <span>${flag} ${r.hostName}</span>
+          </div>
+          <div class="room-row-sub">
+            <span>${r.hostElo} Elo</span>
+            <span>•</span>
+            <span>${ruleTxt}</span>
+            <span>•</span>
+            <span class="${r.busy ? "room-status-full" : "room-status-open"}">${statusTxt}</span>
+          </div>
+        </div>
+        <button class="room-join-btn" ${r.busy ? "disabled" : ""}>${btnTxt}</button>
+      `;
+
+      if (!r.busy) {
+        row.querySelector("button").addEventListener("click", () => {
+          syncOnlineProfile();
+          if (r.isReal) {
+            showToast(isEn ? `🚀 Joining Room #${r.code}...` : `🚀 Đang vào Phòng #${r.code}...`);
+            window.CaroOnline.joinOpenRoom(r.slot, window.CaroState.data.playerProfile, window.CaroState.data.elo, onlineCallbacks);
+          } else {
+            showToast(isEn ? `⚡ Joined Room #${r.code} vs ${flag} ${r.hostName}!` : `⚡ Đã vào Phòng #${r.code} gặp ${flag} ${r.hostName}!`);
+            startMatch("ai", {
+              difficulty: r.diff,
+              humanSide: 1,
+              blockTwoEnds: r.blockTwoEnds,
+              boardSize: window.CaroState.data.settings.boardSize || 24,
+              arenaOpp: { name: r.hostName, country: r.hostCountry, elo: r.hostElo, code: r.code }
+            });
+          }
+        });
+      }
+      box.appendChild(row);
+    });
+  }
+
+  function refreshOnlineRooms(silent) {
+    renderOnlineRoomsList(lastRealRooms);
+    if (!silent) {
+      const btn = document.getElementById("btnRefreshRooms");
+      if (btn) btn.textContent = window.CaroI18n.getLang() === "en" ? "⏳ Scanning..." : "⏳ Đang quét...";
+    }
+    window.CaroOnline.scanOpenRooms((found) => {
+      lastRealRooms = found || [];
+      renderOnlineRoomsList(lastRealRooms);
+      const btn = document.getElementById("btnRefreshRooms");
+      if (btn) btn.textContent = window.CaroI18n.t("btnRefreshRooms");
+    });
+  }
+
   const onlineCallbacks = {
-    onStatus: (msg) => {
-      document.getElementById("globalSearchBox").classList.remove("hidden");
-      document.getElementById("globalSearchStatus").textContent = msg;
-    },
-    onRoomCreated: (code) => {
-      document.getElementById("globalSearchBox").classList.add("hidden");
+    onRoomWaiting: (info) => {
+      const isEn = window.CaroI18n.getLang() === "en";
+      document.getElementById("btnCreateOnlineRoom").classList.add("hidden");
+      document.getElementById("onlineRoomsCard").classList.add("hidden");
       document.getElementById("roomWaitingBox").classList.remove("hidden");
-      document.getElementById("roomCodeDisplay").textContent = code;
-      document.getElementById("roomWaitStatus").textContent = "Gửi mã 4 số hoặc link mời cho bạn bè ở bất kỳ quốc gia nào!";
-      showToast(`🌐 Đã mở phòng #${code}!`);
+      document.getElementById("roomCodeDisplay").textContent = isEn ? `Room #${info.code}` : `Phòng #${info.code}`;
+      showToast(isEn ? `🌐 Room #${info.code} is open — Waiting for opponent!` : `🌐 Đã mở Phòng #${info.code} — Đang chờ đối thủ vào chiến!`);
     },
     onConnected: (info) => {
-      document.getElementById("globalSearchBox").classList.add("hidden");
-      document.getElementById("roomWaitingBox").classList.add("hidden");
+      stopLobbyAutoRefresh();
+      resetOnlineLobbyView();
       const oppFlag = window.CaroState.getCountryMeta(info.opponent.country).flag;
       showToast(`⚡ Đã ghép trận với ${oppFlag} ${info.opponent.name}!`);
       startMatch("online", { blockTwoEnds: info.blockTwoEnds, boardSize: info.boardSize || 24 });
@@ -1155,45 +1276,30 @@
     },
     onDisconnected: () => { showToast("⚠️ Đối thủ đã rời phòng Online."); },
     onError: (msg) => {
-      document.getElementById("globalSearchBox").classList.add("hidden");
+      resetOnlineLobbyView();
       showToast("❌ " + msg);
     }
   };
 
-  document.getElementById("btnGlobalQuickMatch").addEventListener("click", () => {
-    syncOnlineProfile();
-    document.getElementById("roomWaitingBox").classList.add("hidden");
-    window.CaroOnline.quickMatchGlobal(window.CaroState.data.playerProfile, window.CaroState.data.settings.blockTwoEnds, window.CaroState.data.settings.boardSize || 24, onlineCallbacks);
-  });
-  document.getElementById("btnCancelGlobalMatch").addEventListener("click", () => {
-    window.CaroOnline.cleanup();
-    document.getElementById("globalSearchBox").classList.add("hidden");
-    showToast("Đã hủy tìm trận toàn cầu.");
-  });
   document.getElementById("btnCreateOnlineRoom").addEventListener("click", () => {
     syncOnlineProfile();
-    window.CaroOnline.createRoom(window.CaroState.data.playerProfile, window.CaroState.data.settings.blockTwoEnds, window.CaroState.data.settings.boardSize || 24, onlineCallbacks);
+    showToast(window.CaroI18n.getLang() === "en" ? "⚡ Opening global room..." : "⚡ Đang mở phòng trên sảnh toàn cầu...");
+    window.CaroOnline.createOpenRoom(
+      window.CaroState.data.playerProfile,
+      window.CaroState.data.elo,
+      window.CaroState.data.settings.blockTwoEnds,
+      window.CaroState.data.settings.boardSize || 24,
+      onlineCallbacks
+    );
   });
-  document.getElementById("btnJoinOnlineRoom").addEventListener("click", () => {
-    syncOnlineProfile();
-    const code = document.getElementById("joinCodeInput").value.trim();
-    showToast("🚀 Đang kết nối vào phòng...");
-    window.CaroOnline.joinRoom(code, window.CaroState.data.playerProfile, onlineCallbacks);
+  document.getElementById("btnCancelOnlineRoom").addEventListener("click", () => {
+    window.CaroOnline.cleanup();
+    resetOnlineLobbyView();
+    refreshOnlineRooms();
+    showToast(window.CaroI18n.getLang() === "en" ? "Room closed." : "Đã hủy phòng chờ.");
   });
-  document.getElementById("btnCopyRoomCode").addEventListener("click", () => {
-    const code = window.CaroOnline.roomCode;
-    if (code && navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
-    showToast(`📋 Đã copy mã phòng: ${code}`);
-  });
-  document.getElementById("btnCopyInviteLink").addEventListener("click", () => {
-    const url = `https://tiktokntdn-cell.github.io/caro-master/?join=${window.CaroOnline.roomCode}`;
-    if (navigator.share) {
-      navigator.share({ title: "CARO MASTER Online", text: `Vào đấu Caro với mình! Mã phòng: ${window.CaroOnline.roomCode}`, url }).catch(() => {});
-    } else {
-      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
-      showToast("🔗 Đã copy link mời toàn cầu!");
-    }
-  });
+  document.getElementById("btnRefreshRooms").addEventListener("click", () => refreshOnlineRooms(false));
+  document.getElementById("btnHeaderRefreshRooms").addEventListener("click", () => refreshOnlineRooms(false));
 
   // Result modal actions
   document.getElementById("btnResRematch").addEventListener("click", () => {
@@ -1455,14 +1561,6 @@
 
     document.getElementById("qaLog").textContent = log.join("\n");
   });
-
-  // Auto-join from URL invite link (?join=XXXX)
-  const params = new URLSearchParams(location.search);
-  const joinParam = params.get("join");
-  if (joinParam && /^\d{4,6}$/.test(joinParam)) {
-    navigateTo("online");
-    document.getElementById("joinCodeInput").value = joinParam;
-  }
 
   // 60 FPS Render Loop (Weather + Fireworks + Turn Timer)
   let lastT = performance.now();
