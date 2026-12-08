@@ -5,20 +5,20 @@
 window.CaroVoice = (function () {
   const COMMENTATORS = {
     vi: [
-      { id: "vi_hoaimy",    name: "BLV Hoài My",     ico: "🎀" },
-      { id: "vi_namminh",   name: "BLV Nam Minh",    ico: "🎙️" },
-      { id: "vi_nhi",       name: "BLV Em Bé Nhí",   ico: "🧒" },
-      { id: "vi_suphu",     name: "BLV Sư Phụ Cờ",   ico: "🧙‍♂️" },
-      { id: "vi_taothao",   name: "Tào Tháo",     ico: "⚔️", custom: true },
-      { id: "vi_khongminh", name: "Gia Cát Lượng", ico: "🪶", custom: true }
+      { id: "vi_hoaimy",    audioDir: "vi_hoaimy",    name: "BLV Hoài My",     ico: "🎀", rate: 1.03, preservesPitch: true },
+      { id: "vi_namminh",   audioDir: "vi_namminh",   name: "BLV Nam Minh",    ico: "🎙️", rate: 1.02, preservesPitch: true },
+      { id: "vi_nhi",       audioDir: "vi_hoaimy",    name: "BLV Em Bé Nhí",   ico: "🧒", rate: 1.18, preservesPitch: false },
+      { id: "vi_suphu",     audioDir: "vi_namminh",   name: "BLV Sư Phụ Cờ",   ico: "🧙‍♂️", rate: 0.87, preservesPitch: false },
+      { id: "vi_taothao",   audioDir: "vi_taothao",   name: "Tào Tháo",        ico: "⚔️", rate: 0.92, preservesPitch: false, custom: true },
+      { id: "vi_khongminh", audioDir: "vi_khongminh", name: "Gia Cát Lượng",   ico: "🪶", rate: 0.91, preservesPitch: true,  custom: true }
     ],
     en: [
-      { id: "en_ana",    name: "Host Ana",         ico: "🎀" },
-      { id: "en_guy",    name: "Caster Guy",       ico: "🎙️" },
-      { id: "en_aria",   name: "Host Aria",        ico: "✨" },
-      { id: "en_brian",  name: "Master Brian",     ico: "🧙‍♂️" },
-      { id: "en_caocao", name: "Warlord Cao Cao",  ico: "⚔️", custom: true },
-      { id: "en_zhuge",  name: "Zhuge Liang",      ico: "🪶", custom: true }
+      { id: "en_ana",    audioDir: "en_ana",    name: "Host Ana",         ico: "🎀", rate: 1.0, preservesPitch: true },
+      { id: "en_guy",    audioDir: "en_guy",    name: "Caster Guy",       ico: "🎙️", rate: 1.0, preservesPitch: true },
+      { id: "en_aria",   audioDir: "en_aria",   name: "Host Aria",        ico: "✨", rate: 1.0, preservesPitch: true },
+      { id: "en_brian",  audioDir: "en_brian",  name: "Master Brian",     ico: "🧙‍♂️", rate: 1.0, preservesPitch: true },
+      { id: "en_caocao", audioDir: "en_caocao", name: "Warlord Cao Cao",  ico: "⚔️", rate: 0.95, preservesPitch: false, custom: true },
+      { id: "en_zhuge",  audioDir: "en_zhuge",  name: "Zhuge Liang",      ico: "🪶", rate: 0.94, preservesPitch: true,  custom: true }
     ]
   };
 
@@ -553,7 +553,13 @@ window.CaroVoice = (function () {
         player.pause();
         player.muted = false;
         player.volume = 1.0;
-        player.src = `audio/${voiceMeta.id}/${cat}_${safeIdx}.mp3`;
+        const folder = voiceMeta.audioDir || voiceMeta.id;
+        player.src = `audio/${folder}/${cat}_${safeIdx}.mp3?v=56`;
+        const preserve = voiceMeta.preservesPitch !== false;
+        if ("preservesPitch" in player) player.preservesPitch = preserve;
+        if ("mozPreservesPitch" in player) player.mozPreservesPitch = preserve;
+        if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = preserve;
+        player.playbackRate = voiceMeta.rate || 1.0;
         player.currentTime = 0;
         const p = player.play();
         if (p && p.catch) p.catch(() => {});

@@ -29,7 +29,7 @@
 
   function initWorker() {
     if (aiWorker) aiWorker.terminate();
-    aiWorker = new Worker("js/aiWorker.js?v=43");
+    aiWorker = new Worker("js/aiWorker.js?v=56");
     aiWorker.onmessage = function (e) {
       const { id, move } = e.data;
       if (id === aiReqId && pendingAiResolve) {
