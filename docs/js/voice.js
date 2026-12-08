@@ -583,16 +583,10 @@ window.CaroVoice = (function () {
   window.addEventListener("pointerdown", unlock, { passive: true });
   window.addEventListener("keydown", unlock, { passive: true });
 
-  function showBubble(text, cat, senderPrefix, voiceMeta) {
+  function showBubble() {
+    // Voice commentary plays audio-only — keep board 100% clean with no on-screen subtitle bubble!
     const el = document.getElementById("tauntBubble");
-    if (!el) return;
-    const ico = cat === "win" ? "👑" : (cat === "blunder" || cat === "quick_lose" ? "🤬" : (cat === "threat" ? "😈" : (cat === "lose" ? "😜" : (voiceMeta ? voiceMeta.ico : "🎙️"))));
-    const label = senderPrefix || (voiceMeta ? voiceMeta.name : "");
-    const prefix = label ? `<b>${label}:</b> ` : "";
-    el.innerHTML = `<span class="taunt-ico">${ico}</span><span class="taunt-txt">${prefix}${text}</span>`;
-    el.className = "taunt-bubble show cat-" + (cat === "blunder" || cat === "quick_lose" ? "lose" : cat);
-    clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(() => el.classList.remove("show"), 4600);
+    if (el) el.classList.remove("show");
   }
 
   function playHtmlAudioFallback(url, voiceMeta) {
