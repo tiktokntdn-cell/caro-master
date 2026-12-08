@@ -379,55 +379,79 @@
     ctx.globalAlpha = alpha;
 
     if (isLast) {
-      ctx.fillStyle = "rgba(250, 204, 21, 0.35)";
-      ctx.fillRect(pad + x * cell + 1, pad + y * cell + 1, cell - 2, cell - 2);
+      const x0 = pad + x * cell;
+      const y0 = pad + y * cell;
+      const isDark = theme === "neon" || theme === "jade";
+      // Vivid high-contrast highlight square + bold frame so newest move stands out instantly!
+      ctx.fillStyle = isDark ? "rgba(250, 204, 21, 0.44)" : "rgba(250, 204, 21, 0.80)";
+      ctx.fillRect(x0 + 1, y0 + 1, cell - 2, cell - 2);
+      ctx.strokeStyle = isDark ? "#facc15" : "#ea580c";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(x0 + 1.4, y0 + 1.4, cell - 2.8, cell - 2.8);
     }
 
     if (theme === "wood" || theme === "jade") {
       // 3D glossy stone discs with X / O crest inside
       const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.12, cx, cy, r * 1.15);
       if (player === 1) {
-        g.addColorStop(0, theme === "jade" ? "#60a5fa" : "#475569");
+        g.addColorStop(0, theme === "jade" ? "#60a5fa" : "#334155");
         g.addColorStop(1, theme === "jade" ? "#1d4ed8" : "#020617");
       } else {
         g.addColorStop(0, "#ffffff");
         g.addColorStop(1, theme === "jade" ? "#fda4af" : "#cbd5e1");
       }
       ctx.fillStyle = g;
-      ctx.shadowColor = "rgba(0,0,0,0.45)";
-      ctx.shadowBlur = 5;
+      ctx.shadowColor = isLast ? "rgba(234,88,12,0.75)" : "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = isLast ? 9 : 5;
       ctx.shadowOffsetY = 2;
-      ctx.beginPath(); ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, r * (isLast ? 1.16 : 1.12), 0, Math.PI * 2); ctx.fill();
       ctx.shadowColor = "transparent";
 
-      ctx.strokeStyle = player === 1 ? "#38bdf8" : "#e11d48";
-      ctx.lineWidth = Math.max(2, cell * 0.1);
+      if (isLast) {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(cx, cy, r * 1.18, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      ctx.strokeStyle = player === 1 ? (isLast ? "#7dd3fc" : "#38bdf8") : (isLast ? "#be123c" : "#e11d48");
+      ctx.lineWidth = isLast ? Math.max(3.2, cell * 0.16) : Math.max(2.1, cell * 0.105);
       ctx.lineCap = "round";
       if (player === 1) {
-        const d = r * 0.45;
+        const d = r * (isLast ? 0.52 : 0.45);
         ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke();
       } else {
-        ctx.beginPath(); ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, r * (isLast ? 0.56 : 0.52), 0, Math.PI * 2); ctx.stroke();
       }
     } else {
       // Crisp Blue Ink X & Red Ink O (Notebook) or Glowing Laser X & O (Neon)
+      // Newest move gets EXTRA-BOLD thicker stroke + deeper ultra-saturated color!
       ctx.lineCap = "round";
-      ctx.lineWidth = Math.max(2.6, cell * 0.15);
+      const baseLw = Math.max(2.8, cell * 0.155);
+      const boldLw = Math.max(4.3, cell * 0.225);
+      ctx.lineWidth = isLast ? boldLw : baseLw;
+
       if (theme === "neon") {
-        ctx.shadowBlur = 10;
-        ctx.shadowColor = player === 1 ? "#38bdf8" : "#f472b6";
-        ctx.strokeStyle = player === 1 ? "#38bdf8" : "#f472b6";
+        ctx.shadowBlur = isLast ? 16 : 10;
+        ctx.shadowColor = player === 1 ? (isLast ? "#00f0ff" : "#38bdf8") : (isLast ? "#ff1f6d" : "#f472b6");
+        ctx.strokeStyle = player === 1 ? (isLast ? "#e0f2fe" : "#38bdf8") : (isLast ? "#ffe4e6" : "#f472b6");
       } else {
-        ctx.strokeStyle = player === 1 ? "#1d4ed8" : "#e11d48";
+        ctx.strokeStyle = player === 1
+          ? (isLast ? "#0023a8" : "#1d4ed8")
+          : (isLast ? "#b8001f" : "#e11d48");
+        if (isLast) {
+          ctx.shadowBlur = 4;
+          ctx.shadowColor = player === 1 ? "rgba(0, 35, 168, 0.45)" : "rgba(184, 0, 31, 0.45)";
+        }
       }
       if (player === 1) {
+        const d = r * (isLast ? 0.88 : 0.84);
         ctx.beginPath();
-        ctx.moveTo(cx - r * 0.85, cy - r * 0.85); ctx.lineTo(cx + r * 0.85, cy + r * 0.85);
-        ctx.moveTo(cx + r * 0.85, cy - r * 0.85); ctx.lineTo(cx - r * 0.85, cy + r * 0.85);
+        ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d);
+        ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d);
         ctx.stroke();
       } else {
         ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r * (isLast ? 0.90 : 0.86), 0, Math.PI * 2);
         ctx.stroke();
       }
     }
