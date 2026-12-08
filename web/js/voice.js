@@ -5,20 +5,20 @@
 window.CaroVoice = (function () {
   const COMMENTATORS = {
     vi: [
-      { id: "vi_hoaimy",    audioDir: "vi_hoaimy",    name: "BLV Hoài My",     ico: "🎀", rate: 1.03, preservesPitch: true },
-      { id: "vi_namminh",   audioDir: "vi_namminh",   name: "BLV Nam Minh",    ico: "🎙️", rate: 1.02, preservesPitch: true },
-      { id: "vi_nhi",       audioDir: "vi_hoaimy",    name: "BLV Em Bé Nhí",   ico: "🧒", rate: 1.18, preservesPitch: false },
-      { id: "vi_suphu",     audioDir: "vi_namminh",   name: "BLV Sư Phụ Cờ",   ico: "🧙‍♂️", rate: 0.87, preservesPitch: false },
-      { id: "vi_taothao",   audioDir: "vi_taothao",   name: "Tào Tháo",        ico: "⚔️", rate: 0.92, preservesPitch: false, custom: true },
-      { id: "vi_khongminh", audioDir: "vi_khongminh", name: "Gia Cát Lượng",   ico: "🪶", rate: 0.91, preservesPitch: true,  custom: true }
+      { id: "vi_hoaimy",    audioDir: "vi_hoaimy",    group: "A", name: "BLV Hoài My",     ico: "🎀", rate: 1.00, preservesPitch: true,  eq: "bright", echo: 0 },
+      { id: "vi_namminh",   audioDir: "vi_namminh",   group: "B", name: "BLV Nam Minh",    ico: "🎙️", rate: 1.00, preservesPitch: true,  eq: "radio",  echo: 0 },
+      { id: "vi_nhi",       audioDir: "vi_hoaimy",    group: "A", name: "BLV Em Bé Nhí",   ico: "🧒", rate: 1.29, preservesPitch: false, eq: "kid",    echo: 0 },
+      { id: "vi_suphu",     audioDir: "vi_namminh",   group: "B", name: "BLV Sư Phụ Cờ",   ico: "🧙‍♂️", rate: 0.73, preservesPitch: false, eq: "elder",  echo: 0.12 },
+      { id: "vi_taothao",   audioDir: "vi_taothao",   group: "B", name: "Tào Tháo",        ico: "⚔️", rate: 0.81, preservesPitch: false, eq: "warlord",echo: 0.24, custom: true },
+      { id: "vi_khongminh", audioDir: "vi_khongminh", group: "A", name: "Gia Cát Lượng",   ico: "🪶", rate: 1.13, preservesPitch: false, eq: "sage",   echo: 0.28, custom: true }
     ],
     en: [
-      { id: "en_ana",    audioDir: "en_ana",    name: "Host Ana",         ico: "🎀", rate: 1.0, preservesPitch: true },
-      { id: "en_guy",    audioDir: "en_guy",    name: "Caster Guy",       ico: "🎙️", rate: 1.0, preservesPitch: true },
-      { id: "en_aria",   audioDir: "en_aria",   name: "Host Aria",        ico: "✨", rate: 1.0, preservesPitch: true },
-      { id: "en_brian",  audioDir: "en_brian",  name: "Master Brian",     ico: "🧙‍♂️", rate: 1.0, preservesPitch: true },
-      { id: "en_caocao", audioDir: "en_caocao", name: "Warlord Cao Cao",  ico: "⚔️", rate: 0.95, preservesPitch: false, custom: true },
-      { id: "en_zhuge",  audioDir: "en_zhuge",  name: "Zhuge Liang",      ico: "🪶", rate: 0.94, preservesPitch: true,  custom: true }
+      { id: "en_ana",    audioDir: "en_ana",    group: "A", name: "Host Ana",         ico: "🎀", rate: 1.00, preservesPitch: true,  eq: "bright", echo: 0 },
+      { id: "en_guy",    audioDir: "en_guy",    group: "B", name: "Caster Guy",       ico: "🎙️", rate: 1.00, preservesPitch: true,  eq: "radio",  echo: 0 },
+      { id: "en_aria",   audioDir: "en_aria",   group: "A", name: "Host Aria",        ico: "✨", rate: 1.12, preservesPitch: false, eq: "kid",    echo: 0 },
+      { id: "en_brian",  audioDir: "en_brian",  group: "B", name: "Master Brian",     ico: "🧙‍♂️", rate: 0.82, preservesPitch: false, eq: "elder",  echo: 0.12 },
+      { id: "en_caocao", audioDir: "en_caocao", group: "B", name: "Warlord Cao Cao",  ico: "⚔️", rate: 0.85, preservesPitch: false, eq: "warlord",echo: 0.22, custom: true },
+      { id: "en_zhuge",  audioDir: "en_zhuge",  group: "A", name: "Zhuge Liang",      ico: "🪶", rate: 1.06, preservesPitch: false, eq: "sage",   echo: 0.25, custom: true }
     ]
   };
 
@@ -462,12 +462,51 @@ window.CaroVoice = (function () {
 
   const player = new Audio();
   player.preload = "auto";
+  let voiceCtx = null;
+  let activeSource = null;
+  let playSeq = 0;
+  const bufferCache = new Map();
   let bubbleTimer = null;
   let bags = {};
   let voiceBags = { vi: [], en: [] };
-  let activeVoiceIdx = { vi: 4, en: 4 }; // Starts ready to showcase all 6 commentators!
+  let activeVoiceIdx = { vi: -1, en: -1 };
   let unlocked = false;
   let lastSpeakAt = 0;
+  let activePlayerRate = 1.0;
+  let activePlayerPreserve = true;
+
+  function applyHtmlAudioRate() {
+    try {
+      player.defaultPlaybackRate = activePlayerRate;
+      if ("preservesPitch" in player) player.preservesPitch = activePlayerPreserve;
+      if ("mozPreservesPitch" in player) player.mozPreservesPitch = activePlayerPreserve;
+      if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = activePlayerPreserve;
+      player.playbackRate = activePlayerRate;
+    } catch (e) {}
+  }
+  player.addEventListener("loadedmetadata", applyHtmlAudioRate);
+  player.addEventListener("playing", applyHtmlAudioRate);
+
+  function ensureVoiceCtx() {
+    if (!voiceCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) voiceCtx = new AC();
+    }
+    if (voiceCtx && voiceCtx.state === "suspended") {
+      voiceCtx.resume().catch(() => {});
+    }
+    return voiceCtx;
+  }
+
+  function stopAudio() {
+    playSeq++;
+    try { player.pause(); } catch (e) {}
+    if (activeSource) {
+      try { activeSource.stop(); } catch (e) {}
+      try { activeSource.disconnect(); } catch (e) {}
+      activeSource = null;
+    }
+  }
 
   function shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
@@ -477,22 +516,40 @@ window.CaroVoice = (function () {
     return arr;
   }
 
-  function nextVoiceIdxFor(lang) {
+  // Strictly alternates High/Female (Group A) <-> Deep/Male (Group B) across EVERY consecutive match!
+  // Zero chance of hearing 2 similar voices back-to-back when starting a new match!
+  function buildAlternatingBag(lang, prevIdx) {
     const list = COMMENTATORS[lang];
-    const prev = activeVoiceIdx[lang];
-    if (!voiceBags[lang] || voiceBags[lang].length === 0) {
-      const fresh = shuffle(list.map((_, i) => i));
-      if (fresh.length > 1 && fresh[fresh.length - 1] === prev) {
-        [fresh[0], fresh[fresh.length - 1]] = [fresh[fresh.length - 1], fresh[0]];
+    const groupA = shuffle(list.map((v, i) => ({ v, i })).filter(x => x.v.group === "A").map(x => x.i));
+    const groupB = shuffle(list.map((v, i) => ({ v, i })).filter(x => x.v.group === "B").map(x => x.i));
+    const prevGroup = (prevIdx >= 0 && list[prevIdx]) ? list[prevIdx].group : null;
+    const startWithA = prevGroup ? (prevGroup === "B") : (Math.random() < 0.5);
+    const ordered = [];
+    const maxLen = Math.max(groupA.length, groupB.length);
+    for (let k = 0; k < maxLen; k++) {
+      if (startWithA) {
+        if (k < groupA.length) ordered.push(groupA[k]);
+        if (k < groupB.length) ordered.push(groupB[k]);
+      } else {
+        if (k < groupB.length) ordered.push(groupB[k]);
+        if (k < groupA.length) ordered.push(groupA[k]);
       }
-      voiceBags[lang] = fresh;
+    }
+    // pop() consumes from the END, so reverse so ordered[0] plays FIRST!
+    return ordered.reverse();
+  }
+
+  function nextVoiceIdxFor(lang) {
+    if (!voiceBags[lang] || voiceBags[lang].length === 0) {
+      voiceBags[lang] = buildAlternatingBag(lang, activeVoiceIdx[lang]);
     }
     activeVoiceIdx[lang] = voiceBags[lang].pop();
     return activeVoiceIdx[lang];
   }
 
-  // Called ONCE at the start of every new match -> locks 1 single commentator for the entire match!
+  // Called ONCE at the start of every new match -> stops old audio & locks 1 brand-new distinct commentator!
   function selectVoiceForMatch() {
+    stopAudio();
     nextVoiceIdxFor("vi");
     nextVoiceIdxFor("en");
     return getCurrentVoice();
@@ -501,7 +558,8 @@ window.CaroVoice = (function () {
   function getCurrentVoice(langOverride) {
     const lang = langOverride || (window.CaroI18n ? window.CaroI18n.getLang() : "vi");
     const list = COMMENTATORS[lang] || COMMENTATORS.vi;
-    return list[activeVoiceIdx[lang] % list.length];
+    const idx = activeVoiceIdx[lang] >= 0 ? activeVoiceIdx[lang] : 0;
+    return list[idx % list.length];
   }
 
   function getBankForVoice(voiceMeta, lang) {
@@ -512,6 +570,7 @@ window.CaroVoice = (function () {
   }
 
   function unlock() {
+    ensureVoiceCtx();
     if (unlocked) return;
     unlocked = true;
     try {
@@ -521,8 +580,8 @@ window.CaroVoice = (function () {
       else player.muted = false;
     } catch (e) { player.muted = false; }
   }
-  window.addEventListener("pointerdown", unlock, { once: true, passive: true });
-  window.addEventListener("keydown", unlock, { once: true, passive: true });
+  window.addEventListener("pointerdown", unlock, { passive: true });
+  window.addEventListener("keydown", unlock, { passive: true });
 
   function showBubble(text, cat, senderPrefix, voiceMeta) {
     const el = document.getElementById("tauntBubble");
@@ -534,6 +593,116 @@ window.CaroVoice = (function () {
     el.className = "taunt-bubble show cat-" + (cat === "blunder" || cat === "quick_lose" ? "lose" : cat);
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => el.classList.remove("show"), 4600);
+  }
+
+  function playHtmlAudioFallback(url, voiceMeta) {
+    try {
+      activePlayerRate = voiceMeta.rate || 1.0;
+      activePlayerPreserve = voiceMeta.preservesPitch !== false;
+      player.pause();
+      player.muted = false;
+      player.volume = 1.0;
+      player.defaultPlaybackRate = activePlayerRate;
+      player.src = url;
+      applyHtmlAudioRate();
+      player.currentTime = 0;
+      const p = player.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+
+  // Real-time Web Audio Voice Sculptor: exact hardware pitch shift + persona EQ + ancient hall echo!
+  // Zero HTML5 playbackRate reset bugs on Chrome, Safari iOS, or Android WebView!
+  async function playSculptedAudio(url, voiceMeta) {
+    stopAudio();
+    const mySeq = playSeq;
+    const ctx = ensureVoiceCtx();
+    if (!ctx || typeof fetch !== "function") {
+      playHtmlAudioFallback(url, voiceMeta);
+      return;
+    }
+    try {
+      if (ctx.state === "suspended") await ctx.resume();
+      if (mySeq !== playSeq) return;
+
+      let audioBuf = bufferCache.get(url);
+      if (!audioBuf) {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const ab = await resp.arrayBuffer();
+        if (mySeq !== playSeq) return;
+        audioBuf = await ctx.decodeAudioData(ab);
+        if (bufferCache.size > 36) {
+          const firstKey = bufferCache.keys().next().value;
+          bufferCache.delete(firstKey);
+        }
+        bufferCache.set(url, audioBuf);
+      }
+      if (mySeq !== playSeq) return;
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.playbackRate.value = voiceMeta.rate || 1.0;
+
+      // Persona EQ chain for unmistakably distinct character voices!
+      let lastNode = src;
+      const eq = voiceMeta.eq || "flat";
+      if (eq === "warlord") {
+        const bass = ctx.createBiquadFilter();
+        bass.type = "lowshelf"; bass.frequency.value = 200; bass.gain.value = 7.5;
+        lastNode.connect(bass); lastNode = bass;
+      } else if (eq === "elder") {
+        const bass = ctx.createBiquadFilter();
+        bass.type = "lowshelf"; bass.frequency.value = 180; bass.gain.value = 5.5;
+        const warm = ctx.createBiquadFilter();
+        warm.type = "lowpass"; warm.frequency.value = 2600;
+        lastNode.connect(bass); bass.connect(warm); lastNode = warm;
+      } else if (eq === "kid") {
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass"; hp.frequency.value = 230;
+        const treble = ctx.createBiquadFilter();
+        treble.type = "highshelf"; treble.frequency.value = 3200; treble.gain.value = 4.0;
+        lastNode.connect(hp); hp.connect(treble); lastNode = treble;
+      } else if (eq === "sage") {
+        const mid = ctx.createBiquadFilter();
+        mid.type = "peaking"; mid.frequency.value = 1500; mid.Q.value = 1.0; mid.gain.value = 3.5;
+        lastNode.connect(mid); lastNode = mid;
+      } else if (eq === "bright") {
+        const tr = ctx.createBiquadFilter();
+        tr.type = "highshelf"; tr.frequency.value = 3200; tr.gain.value = 2.8;
+        lastNode.connect(tr); lastNode = tr;
+      } else if (eq === "radio") {
+        const mid = ctx.createBiquadFilter();
+        mid.type = "peaking"; mid.frequency.value = 1900; mid.Q.value = 1.2; mid.gain.value = 3.5;
+        lastNode.connect(mid); lastNode = mid;
+      }
+
+      const master = ctx.createGain();
+      master.gain.value = 1.05;
+      lastNode.connect(master);
+      master.connect(ctx.destination);
+
+      // Subtle palace / temple hall echo for Tam Quốc personas (Tào Tháo, Gia Cát Lượng, Sư Phụ)
+      if (voiceMeta.echo && voiceMeta.echo > 0) {
+        const delay = ctx.createDelay(0.2);
+        delay.delayTime.value = eq === "sage" ? 0.088 : 0.062;
+        const wet = ctx.createGain();
+        wet.gain.value = voiceMeta.echo;
+        const fb = ctx.createGain();
+        fb.gain.value = 0.22;
+        lastNode.connect(delay);
+        delay.connect(fb);
+        fb.connect(delay);
+        delay.connect(wet);
+        wet.connect(ctx.destination);
+      }
+
+      activeSource = src;
+      src.onended = () => { if (activeSource === src) activeSource = null; };
+      src.start(0);
+    } catch (e) {
+      if (mySeq === playSeq) playHtmlAudioFallback(url, voiceMeta);
+    }
   }
 
   function playExact(cat, idx, langOverride, senderPrefix) {
@@ -549,23 +718,11 @@ window.CaroVoice = (function () {
     showBubble(text, cat, senderPrefix, voiceMeta);
 
     if (!settings || settings.sfx !== false) {
-      try {
-        player.pause();
-        player.muted = false;
-        player.volume = 1.0;
-        const folder = voiceMeta.audioDir || voiceMeta.id;
-        player.src = `audio/${folder}/${cat}_${safeIdx}.mp3?v=56`;
-        const preserve = voiceMeta.preservesPitch !== false;
-        if ("preservesPitch" in player) player.preservesPitch = preserve;
-        if ("mozPreservesPitch" in player) player.mozPreservesPitch = preserve;
-        if ("webkitPreservesPitch" in player) player.webkitPreservesPitch = preserve;
-        player.playbackRate = voiceMeta.rate || 1.0;
-        player.currentTime = 0;
-        const p = player.play();
-        if (p && p.catch) p.catch(() => {});
-      } catch (e) {}
+      const folder = voiceMeta.audioDir || voiceMeta.id;
+      const url = `audio/${folder}/${cat}_${safeIdx}.mp3?v=58`;
+      playSculptedAudio(url, voiceMeta);
     }
-    return { idx: safeIdx, text, lang, voice: voiceMeta.id, voiceName: voiceMeta.name };
+    return { idx: safeIdx, text, lang, voice: voiceMeta.id, voiceName: voiceMeta.name, rate: voiceMeta.rate };
   }
 
   function speak(cat, force) {
@@ -585,5 +742,5 @@ window.CaroVoice = (function () {
     return playExact(cat, bags[key].pop(), lang);
   }
 
-  return { speak, playExact, selectVoiceForMatch, getCurrentVoice, COMMENTATORS, LINES_VI, LINES_EN, CUSTOM_BANKS };
+  return { speak, playExact, selectVoiceForMatch, getCurrentVoice, stopAudio, COMMENTATORS, LINES_VI, LINES_EN, CUSTOM_BANKS };
 })();

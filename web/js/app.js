@@ -687,10 +687,13 @@
     updateGameplayHud();
     drawBoard();
 
-    // Rotate to 1 fresh commentator voice locked for this entire match & play opening line!
+    // Rotate to 1 fresh high-contrast commentator voice locked for this entire match & play opening line!
     if (window.CaroVoice && window.CaroVoice.selectVoiceForMatch) {
-      window.CaroVoice.selectVoiceForMatch();
-      setTimeout(() => { if (!gameOver && currentScreen === "gameplay") window.CaroVoice.speak("start", true); }, 350);
+      const pickedVoice = window.CaroVoice.selectVoiceForMatch();
+      if (pickedVoice) {
+        showToast(isEn ? `${pickedVoice.ico} Match Host: ${pickedVoice.name}` : `${pickedVoice.ico} BLV ván này: ${pickedVoice.name}`);
+      }
+      setTimeout(() => { if (!gameOver && currentScreen === "gameplay") window.CaroVoice.speak("start", true); }, 280);
     }
 
     if (mode === "ai" && humanSide === 2) {
